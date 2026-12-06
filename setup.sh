@@ -99,7 +99,7 @@ EOF
 
 cat << 'EOF' > app/src/main/res/values/strings.xml
 <resources>
-    <string name="app_name">AMOLED Player</string>
+    <string name="app_name">Music Player</string>
 </resources>
 EOF
 
