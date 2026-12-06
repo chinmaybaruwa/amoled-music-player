@@ -55,8 +55,8 @@ android {
         applicationId = "com.amoled.musicplayer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     buildTypes {
@@ -351,7 +351,7 @@ object StorageHelper {
 
     private val gson = Gson()
     private val artCache = object : LruCache<String, Bitmap>(50) {}
-    private val colorCache = object : LruCache<String, Color>(80) {}
+    private val colorPairCache = object : LruCache<String, Pair<Color, Color>>(80) {}
 
     private val audioExtensions = setOf("mp3", "m4a", "aac", "flac", "wav", "ogg", "opus")
 
@@ -440,24 +440,40 @@ object StorageHelper {
         }
     }
 
-    suspend fun extractCoverAccentColor(context: Context, uriString: String): Color = withContext(Dispatchers.IO) {
-        colorCache.get(uriString)?.let { return@withContext it }
-        val defaultFallback = Color(0xFF0F3D20)
-        val bmp = loadAlbumArt(context, uriString) ?: return@withContext defaultFallback
+    private fun darkenSwatchColor(rawInt: Int, factor: Float): Color {
+        val r = ((android.graphics.Color.red(rawInt) * factor).toInt()).coerceIn(12, 225)
+        val g = ((android.graphics.Color.green(rawInt) * factor).toInt()).coerceIn(12, 225)
+        val b = ((android.graphics.Color.blue(rawInt) * factor).toInt()).coerceIn(12, 225)
+        return Color(r, g, b)
+    }
+
+    suspend fun extractCoverAccentColors(context: Context, uriString: String): Pair<Color, Color> = withContext(Dispatchers.IO) {
+        colorPairCache.get(uriString)?.let { return@withContext it }
+        val defaultPair = Pair(Color(0xFF144B27), Color(0xFF0A2E17))
+        val bmp = loadAlbumArt(context, uriString) ?: return@withContext defaultPair
         val palette = Palette.from(bmp).generate()
-        val rawInt = palette.darkVibrantSwatch?.rgb
-            ?: palette.vibrantSwatch?.rgb
+
+        val primaryRaw = palette.vibrantSwatch?.rgb
+            ?: palette.darkVibrantSwatch?.rgb
             ?: palette.dominantSwatch?.rgb
             ?: palette.darkMutedSwatch?.rgb
-            ?: return@withContext defaultFallback
+            ?: return@withContext defaultPair
 
-        // Darken slightly so white text stays crisp and readable
-        val r = ((android.graphics.Color.red(rawInt) * 0.65f).toInt()).coerceIn(10, 220)
-        val g = ((android.graphics.Color.green(rawInt) * 0.65f).toInt()).coerceIn(10, 220)
-        val b = ((android.graphics.Color.blue(rawInt) * 0.65f).toInt()).coerceIn(10, 220)
-        val color = Color(r, g, b)
-        colorCache.put(uriString, color)
-        color
+        val secondaryRaw = palette.darkVibrantSwatch?.rgb
+            ?: palette.mutedSwatch?.rgb
+            ?: palette.darkMutedSwatch?.rgb
+            ?: primaryRaw
+
+        val primaryColor = darkenSwatchColor(primaryRaw, 0.72f)
+        val secondaryColor = if (secondaryRaw == primaryRaw) {
+            darkenSwatchColor(primaryRaw, 0.42f)
+        } else {
+            darkenSwatchColor(secondaryRaw, 0.55f)
+        }
+
+        val pair = Pair(primaryColor, secondaryColor)
+        colorPairCache.put(uriString, pair)
+        pair
     }
 
     fun getFavorites(context: Context): Set<String> {
@@ -563,16 +579,24 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -589,6 +613,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -1293,7 +1318,7 @@ fun MusicPlayerApp() {
             }
         }
 
-        // True Edge-to-Edge Full-Screen Now Playing Overlay
+        // Solid Edge-to-Edge Full-Screen Now Playing Overlay
         AnimatedVisibility(
             visible = showFullPlayer && currentSong != null,
             enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(260)),
@@ -1779,241 +1804,329 @@ fun FullNowPlayingScreen(
     onOpenEqualizer: () -> Unit
 ) {
     val context = LocalContext.current
-    var targetAccentColor by remember { mutableStateOf(Color(0xFF0F3D20)) }
+    var targetColorPair by remember { mutableStateOf(Pair(Color(0xFF144B27), Color(0xFF0A2E17))) }
 
     LaunchedEffect(song.uriString) {
-        targetAccentColor = StorageHelper.extractCoverAccentColor(context, song.uriString)
+        targetColorPair = StorageHelper.extractCoverAccentColors(context, song.uriString)
     }
 
-    val animatedTopColor by animateColorAsState(
-        targetValue = targetAccentColor,
-        animationSpec = tween(durationMillis = 550),
-        label = "coverGradientColor"
+    val animatedPrimaryColor by animateColorAsState(
+        targetValue = targetColorPair.first,
+        animationSpec = tween(durationMillis = 650),
+        label = "coverPrimaryColor"
+    )
+    val animatedSecondaryColor by animateColorAsState(
+        targetValue = targetColorPair.second,
+        animationSpec = tween(durationMillis = 650),
+        label = "coverSecondaryColor"
     )
 
-    val gradientBrush = Brush.verticalGradient(
-        colorStops = arrayOf(
-            0.0f to animatedTopColor,
-            0.55f to animatedTopColor.copy(alpha = 0.35f),
-            0.85f to AmoledBlack,
-            1.0f to AmoledBlack
-        )
+    // Smooth ambient breathing animation while playing
+    val infiniteTransition = rememberInfiniteTransition(label = "liveBackdrop")
+    val driftPhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "driftPhase"
+    )
+    val playMotionScale by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0f,
+        animationSpec = tween(durationMillis = 600),
+        label = "playMotionScale"
     )
 
-    Column(
+    // Solid opaque pitch-black root container + touch blocker so nothing underneath bleeds or scrolls
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(gradientBrush)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+            .background(AmoledBlack)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
     ) {
-        // Top Header Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            IconButton(onClick = onCollapse) {
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = "Minimize",
-                    tint = TextPrimary,
-                    modifier = Modifier.size(32.dp)
+        // Live two-tone solid ambient gradient canvas
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val activePhase = driftPhase * playMotionScale
+
+            // Base opaque vertical gradient from secondary cover tone into pure AMOLED black
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0.0f to animatedSecondaryColor,
+                    0.55f to Color(0xFF070707),
+                    0.82f to AmoledBlack,
+                    1.0f to AmoledBlack
                 )
-            }
-            Text(
-                text = "NOW PLAYING",
-                color = TextPrimary.copy(alpha = 0.85f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.5.sp
             )
-            IconButton(onClick = onOpenQueue) {
-                BadgedBox(
-                    badge = {
-                        if (queueCount > 0) {
-                            Badge(containerColor = SpotifyGreen, contentColor = AmoledBlack) {
-                                Text(queueCount.toString(), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                        contentDescription = "Queue",
-                        tint = TextPrimary,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-            }
+
+            // Primary breathing radial glow behind the album artwork
+            val primaryCenter = Offset(
+                x = w * (0.35f + 0.30f * activePhase),
+                y = h * (0.24f + 0.06f * (1f - activePhase))
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        animatedPrimaryColor.copy(alpha = 0.72f),
+                        animatedPrimaryColor.copy(alpha = 0.22f),
+                        Color.Transparent
+                    ),
+                    center = primaryCenter,
+                    radius = w * (0.85f + 0.12f * activePhase)
+                ),
+                center = primaryCenter,
+                radius = w * 0.98f
+            )
+
+            // Secondary counter-drifting accent glow for depth
+            val secondaryCenter = Offset(
+                x = w * (0.72f - 0.34f * activePhase),
+                y = h * (0.36f - 0.05f * activePhase)
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        animatedSecondaryColor.copy(alpha = 0.65f),
+                        Color.Transparent
+                    ),
+                    center = secondaryCenter,
+                    radius = w * 0.75f
+                ),
+                center = secondaryCenter,
+                radius = w * 0.75f
+            )
+
+            // Solid bottom fade ensuring pure AMOLED #000000 behind controls
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0.0f to Color.Transparent,
+                    0.52f to Color.Transparent,
+                    0.78f to AmoledBlack,
+                    1.0f to AmoledBlack
+                )
+            )
         }
 
-        // Large Album Artwork
-        Box(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .padding(vertical = 8.dp),
-            contentAlignment = Alignment.Center
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            AlbumArtBox(uriString = song.uriString, sizeDp = 310)
-        }
-
-        // Title, Artist & Favorite
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = song.title,
-                        color = TextPrimary,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = song.artist,
-                        color = TextSecondary,
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                IconButton(onClick = onToggleFavorite) {
-                    Icon(
-                        imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = "Favorite",
-                        tint = if (isFavorite) SpotifyGreen else TextPrimary,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // Sleek Spotify-Style Thin Progress Bar
-            val progressFraction = if (totalDuration > 0L) {
-                (currentPosition.toFloat() / totalDuration.toFloat()).coerceIn(0f, 1f)
-            } else 0f
-
-            SpotifySeekBar(
-                progress = progressFraction,
-                onSeekFraction = { frac ->
-                    if (totalDuration > 0L) {
-                        onSeek((frac * totalDuration).toLong())
-                    }
-                }
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatDuration(currentPosition), color = TextSecondary, fontSize = 12.sp)
-                Text(formatDuration(totalDuration), color = TextSecondary, fontSize = 12.sp)
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Transport Controls
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onToggleShuffle) {
-                    Icon(
-                        Icons.Default.Shuffle,
-                        contentDescription = "Shuffle",
-                        tint = if (shuffleEnabled) SpotifyGreen else TextSecondary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-                IconButton(onClick = onPrevious, modifier = Modifier.size(52.dp)) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = TextPrimary, modifier = Modifier.size(40.dp))
-                }
-                IconButton(
-                    onClick = onPlayPause,
-                    modifier = Modifier
-                        .size(70.dp)
-                        .clip(CircleShape)
-                        .background(TextPrimary)
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = "Play Pause",
-                        tint = AmoledBlack,
-                        modifier = Modifier.size(38.dp)
-                    )
-                }
-                IconButton(onClick = onNext, modifier = Modifier.size(52.dp)) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = TextPrimary, modifier = Modifier.size(40.dp))
-                }
-                IconButton(onClick = onCycleRepeat) {
-                    val icon = if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
-                    val tint = if (repeatMode == Player.REPEAT_MODE_OFF) TextSecondary else SpotifyGreen
-                    Icon(icon, contentDescription = "Repeat", tint = tint, modifier = Modifier.size(24.dp))
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Bottom Extras Row: Sleep Timer, Equalizer, Queue
+            // Top Header Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                TextButton(onClick = onOpenSleepTimer) {
+                IconButton(onClick = onCollapse) {
                     Icon(
-                        Icons.Default.Bedtime,
-                        contentDescription = "Sleep Timer",
-                        tint = if (sleepRemainingSec > 0 || sleepAfterSong) SpotifyGreen else TextSecondary,
-                        modifier = Modifier.size(20.dp)
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = "Minimize",
+                        tint = TextPrimary,
+                        modifier = Modifier.size(32.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    val label = when {
-                        sleepAfterSong -> "End of Song"
-                        sleepRemainingSec > 0 -> "${sleepRemainingSec / 60}m ${sleepRemainingSec % 60}s"
-                        else -> "Timer"
+                }
+                Text(
+                    text = "NOW PLAYING",
+                    color = TextPrimary.copy(alpha = 0.85f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.5.sp
+                )
+                IconButton(onClick = onOpenQueue) {
+                    BadgedBox(
+                        badge = {
+                            if (queueCount > 0) {
+                                Badge(containerColor = SpotifyGreen, contentColor = AmoledBlack) {
+                                    Text(queueCount.toString(), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                            contentDescription = "Queue",
+                            tint = TextPrimary,
+                            modifier = Modifier.size(26.dp)
+                        )
                     }
-                    Text(label, color = if (sleepRemainingSec > 0 || sleepAfterSong) SpotifyGreen else TextSecondary, fontSize = 13.sp)
+                }
+            }
+
+            // Large Album Artwork
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                AlbumArtBox(uriString = song.uriString, sizeDp = 310)
+            }
+
+            // Title, Artist & Favorite
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = song.title,
+                            color = TextPrimary,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = song.artist,
+                            color = TextSecondary,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = onToggleFavorite) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            contentDescription = "Favorite",
+                            tint = if (isFavorite) SpotifyGreen else TextPrimary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
                 }
 
-                TextButton(onClick = onOpenEqualizer) {
-                    Icon(
-                        Icons.Default.GraphicEq,
-                        contentDescription = "Equalizer",
-                        tint = if (AudioEffectsManager.isEnabled) SpotifyGreen else TextSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        "Equalizer",
-                        color = if (AudioEffectsManager.isEnabled) SpotifyGreen else TextSecondary,
-                        fontSize = 13.sp
-                    )
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Sleek Spotify-Style Thin Progress Bar
+                val progressFraction = if (totalDuration > 0L) {
+                    (currentPosition.toFloat() / totalDuration.toFloat()).coerceIn(0f, 1f)
+                } else 0f
+
+                SpotifySeekBar(
+                    progress = progressFraction,
+                    onSeekFraction = { frac ->
+                        if (totalDuration > 0L) {
+                            onSeek((frac * totalDuration).toLong())
+                        }
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(formatDuration(currentPosition), color = TextSecondary, fontSize = 12.sp)
+                    Text(formatDuration(totalDuration), color = TextSecondary, fontSize = 12.sp)
                 }
 
-                TextButton(onClick = onOpenQueue) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.QueueMusic,
-                        contentDescription = "Queue",
-                        tint = TextSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Queue", color = TextSecondary, fontSize = 13.sp)
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Transport Controls
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onToggleShuffle) {
+                        Icon(
+                            Icons.Default.Shuffle,
+                            contentDescription = "Shuffle",
+                            tint = if (shuffleEnabled) SpotifyGreen else TextSecondary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    IconButton(onClick = onPrevious, modifier = Modifier.size(52.dp)) {
+                        Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = TextPrimary, modifier = Modifier.size(40.dp))
+                    }
+                    IconButton(
+                        onClick = onPlayPause,
+                        modifier = Modifier
+                            .size(70.dp)
+                            .clip(CircleShape)
+                            .background(TextPrimary)
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = "Play Pause",
+                            tint = AmoledBlack,
+                            modifier = Modifier.size(38.dp)
+                        )
+                    }
+                    IconButton(onClick = onNext, modifier = Modifier.size(52.dp)) {
+                        Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = TextPrimary, modifier = Modifier.size(40.dp))
+                    }
+                    IconButton(onClick = onCycleRepeat) {
+                        val icon = if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
+                        val tint = if (repeatMode == Player.REPEAT_MODE_OFF) TextSecondary else SpotifyGreen
+                        Icon(icon, contentDescription = "Repeat", tint = tint, modifier = Modifier.size(24.dp))
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Bottom Extras Row: Sleep Timer, Equalizer, Queue
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onOpenSleepTimer) {
+                        Icon(
+                            Icons.Default.Bedtime,
+                            contentDescription = "Sleep Timer",
+                            tint = if (sleepRemainingSec > 0 || sleepAfterSong) SpotifyGreen else TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        val label = when {
+                            sleepAfterSong -> "End of Song"
+                            sleepRemainingSec > 0 -> "${sleepRemainingSec / 60}m ${sleepRemainingSec % 60}s"
+                            else -> "Timer"
+                        }
+                        Text(label, color = if (sleepRemainingSec > 0 || sleepAfterSong) SpotifyGreen else TextSecondary, fontSize = 13.sp)
+                    }
+
+                    TextButton(onClick = onOpenEqualizer) {
+                        Icon(
+                            Icons.Default.GraphicEq,
+                            contentDescription = "Equalizer",
+                            tint = if (AudioEffectsManager.isEnabled) SpotifyGreen else TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            "Equalizer",
+                            color = if (AudioEffectsManager.isEnabled) SpotifyGreen else TextSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
+
+                    TextButton(onClick = onOpenQueue) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.QueueMusic,
+                            contentDescription = "Queue",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Queue", color = TextSecondary, fontSize = 13.sp)
+                    }
                 }
             }
         }
