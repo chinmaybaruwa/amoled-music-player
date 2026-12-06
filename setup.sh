@@ -270,7 +270,7 @@ object AudioEffectsManager {
         }
     }
 
-    fun setEnabled(enabled: Boolean) {
+    fun setEqualizerEnabled(enabled: Boolean) {
         isEnabled = enabled
         try {
             equalizer?.enabled = enabled
@@ -2201,7 +2201,7 @@ fun BuiltInEqualizerSheet() {
             }
             Switch(
                 checked = AudioEffectsManager.isEnabled,
-                onCheckedChange = { AudioEffectsManager.setEnabled(it) },
+                onCheckedChange = { AudioEffectsManager.setEqualizerEnabled(it) },
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = AmoledBlack,
                     checkedTrackColor = SpotifyGreen
@@ -2227,7 +2227,7 @@ fun BuiltInEqualizerSheet() {
                         FilterChip(
                             selected = selected,
                             onClick = {
-                                if (!AudioEffectsManager.isEnabled) AudioEffectsManager.setEnabled(true)
+                                if (!AudioEffectsManager.isEnabled) AudioEffectsManager.setEqualizerEnabled(true)
                                 AudioEffectsManager.applyPreset(idx)
                             },
                             label = { Text(name, fontSize = 12.sp) },
@@ -2264,7 +2264,7 @@ fun BuiltInEqualizerSheet() {
                     Slider(
                         value = level.toFloat(),
                         onValueChange = {
-                            if (!AudioEffectsManager.isEnabled) AudioEffectsManager.setEnabled(true)
+                            if (!AudioEffectsManager.isEnabled) AudioEffectsManager.setEqualizerEnabled(true)
                             AudioEffectsManager.setBandLevel(index, it.toInt())
                         },
                         valueRange = minDb..maxDb,
@@ -2301,7 +2301,7 @@ fun BuiltInEqualizerSheet() {
                 Slider(
                     value = AudioEffectsManager.bassStrength.toFloat(),
                     onValueChange = {
-                        if (!AudioEffectsManager.isEnabled) AudioEffectsManager.setEnabled(true)
+                        if (!AudioEffectsManager.isEnabled) AudioEffectsManager.setEqualizerEnabled(true)
                         AudioEffectsManager.setBassBoostStrength(it.toInt())
                     },
                     valueRange = 0f..1000f,
