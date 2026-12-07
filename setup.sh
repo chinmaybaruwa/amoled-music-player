@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 set -e
 
-echo "Creating project structure..."
-mkdir -p app/src/main/java/com/amoled/musicplayer
-mkdir -p app/src/main/res/values
-mkdir -p app/src/main/res/drawable
+echo "Setting up upgraded AMOLED Android Music Player..."
+
+PKG_DIR="app/src/main/java/com/amoled/musicplayer"
+RES_DIR="app/src/main/res"
+mkdir -p "$PKG_DIR" "$RES_DIR/values"
 
 cat << 'EOF' > settings.gradle.kts
 pluginManagement {
@@ -27,7 +28,7 @@ EOF
 
 cat << 'EOF' > build.gradle.kts
 plugins {
-    id("com.android.application") version "8.7.3" apply false
+    id("com.android.application") version "8.6.1" apply false
     id("org.jetbrains.kotlin.android") version "2.0.21" apply false
     id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
 }
@@ -37,7 +38,6 @@ cat << 'EOF' > gradle.properties
 org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
 android.useAndroidX=true
 kotlin.code.style=official
-android.nonTransitiveRClass=true
 EOF
 
 cat << 'EOF' > app/build.gradle.kts
@@ -55,13 +55,17 @@ android {
         applicationId = "com.amoled.musicplayer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 2
+        versionName = "2.0.0"
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 
@@ -80,31 +84,40 @@ android {
 }
 
 dependencies {
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("androidx.activity:activity-compose:1.9.3")
-    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    val composeBom = platform("androidx.compose:compose-bom:2024.09.03")
+    implementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.activity:activity-compose:1.9.2")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     implementation("androidx.documentfile:documentfile:1.0.1")
-    implementation("androidx.palette:palette-ktx:1.0.0")
-    implementation("androidx.media3:media3-exoplayer:1.5.1")
-    implementation("androidx.media3:media3-session:1.5.1")
-    implementation("androidx.media3:media3-common:1.5.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // Media3 ExoPlayer + Background MediaSession
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-session:1.4.1")
+    implementation("androidx.media3:media3-common:1.4.1")
+
+    // JSON & Coroutines
     implementation("com.google.code.gson:gson:2.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }
 EOF
 
-cat << 'EOF' > app/src/main/res/values/strings.xml
+cat << 'EOF' > app/proguard-rules.pro
+-keep class com.amoled.musicplayer.** { *; }
+EOF
+
+cat << 'EOF' > "$RES_DIR/values/strings.xml"
 <resources>
     <string name="app_name">Music Player</string>
 </resources>
 EOF
 
-cat << 'EOF' > app/src/main/res/values/themes.xml
+cat << 'EOF' > "$RES_DIR/values/themes.xml"
 <resources>
     <style name="Theme.AmoledMusicPlayer" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">#000000</item>
@@ -114,32 +127,21 @@ cat << 'EOF' > app/src/main/res/values/themes.xml
 </resources>
 EOF
 
-cat << 'EOF' > app/src/main/res/drawable/ic_launcher_foreground.xml
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path
-        android:fillColor="#1DB954"
-        android:pathData="M54,18C34.12,18 18,34.12 18,54s16.12,36 36,36 36,-16.12 36,-36S73.88,18 54,18zM66,43h-9v21.5c0,4.14 -3.36,7.5 -7.5,7.5S42,68.64 42,64.5s3.36,-7.5 7.5,-7.5c1.28,0 2.48,0.32 3.5,0.89V37h13V43z"/>
-</vector>
-EOF
-
 cat << 'EOF' > app/src/main/AndroidManifest.xml
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="[http://schemas.android.com/apk/res/android](http://schemas.android.com/apk/res/android)">
 
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
-        android:icon="@drawable/ic_launcher_foreground"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.AmoledMusicPlayer">
@@ -147,7 +149,8 @@ cat << 'EOF' > app/src/main/AndroidManifest.xml
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop">
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.AmoledMusicPlayer">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -166,15 +169,20 @@ cat << 'EOF' > app/src/main/AndroidManifest.xml
 </manifest>
 EOF
 
-cat << 'EOF' > app/src/main/java/com/amoled/musicplayer/Models.kt
+cat << 'EOF' > "$PKG_DIR/Models.kt"
 package com.amoled.musicplayer
 
 data class Song(
     val uriString: String,
     val title: String,
     val artist: String,
-    val durationMs: Long,
-    val lastModified: Long,
+    val album: String = "Unknown Album",
+    val composer: String = "",
+    val genre: String = "",
+    val year: String = "",
+    val bitrateKbps: Int = 0,
+    val durationMs: Long = 0L,
+    val dateModified: Long = 0L,
     val fileName: String = ""
 ) {
     fun normalizedKey(): String {
@@ -201,6 +209,12 @@ enum class SortOption(val label: String) {
     RECENT("Recently Added")
 }
 
+object PlaybackRepeatMode {
+    const val OFF = 0
+    const val ONE = 1
+    const val ALL = 2
+}
+
 data class LanDevice(
     val deviceId: String,
     val deviceName: String,
@@ -217,7 +231,7 @@ data class RemotePlaybackState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
-    val repeatMode: Int = 2
+    val repeatMode: Int = PlaybackRepeatMode.ALL
 )
 
 data class PortablePlaylist(
@@ -238,151 +252,13 @@ data class LanPacket(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
-    val repeatMode: Int = 2,
+    val repeatMode: Int = PlaybackRepeatMode.ALL,
     val favoriteKeys: List<String> = emptyList(),
     val playlists: List<PortablePlaylist> = emptyList()
 )
 EOF
 
-cat << 'EOF' > app/src/main/java/com/amoled/musicplayer/AudioEffectsManager.kt
-package com.amoled.musicplayer
-
-import android.media.audiofx.BassBoost
-import android.media.audiofx.Equalizer
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-
-object AudioEffectsManager {
-    private var equalizer: Equalizer? = null
-    private var bassBoost: BassBoost? = null
-    private var currentSessionId: Int = 0
-
-    var isEnabled by mutableStateOf(false)
-        private set
-    var minBandLevel by mutableIntStateOf(-1500)
-        private set
-    var maxBandLevel by mutableIntStateOf(1500)
-        private set
-    val bandLevels = mutableStateListOf<Int>()
-    val bandLabels = mutableStateListOf<String>()
-    val presetNames = mutableStateListOf<String>()
-    var selectedPresetIndex by mutableIntStateOf(-1)
-        private set
-    var bassStrength by mutableIntStateOf(0)
-        private set
-    var isAvailable by mutableStateOf(false)
-        private set
-
-    fun bindToSession(sessionId: Int) {
-        if (sessionId == 0) return
-        if (sessionId == currentSessionId && equalizer != null) return
-        release()
-        currentSessionId = sessionId
-        try {
-            val eq = Equalizer(0, sessionId)
-            val range = eq.bandLevelRange
-            minBandLevel = range[0].toInt()
-            maxBandLevel = range[1].toInt()
-
-            val numBands = eq.numberOfBands.toInt()
-            val savedLevels = bandLevels.toList()
-            bandLevels.clear()
-            bandLabels.clear()
-
-            for (i in 0 until numBands) {
-                val freqHz = eq.getCenterFreq(i.toShort()) / 1000
-                val label = if (freqHz >= 1000) "${freqHz / 1000}kHz" else "${freqHz}Hz"
-                bandLabels.add(label)
-                val level = if (i < savedLevels.size) {
-                    savedLevels[i].coerceIn(minBandLevel, maxBandLevel)
-                } else {
-                    eq.getBandLevel(i.toShort()).toInt()
-                }
-                bandLevels.add(level)
-                eq.setBandLevel(i.toShort(), level.toShort())
-            }
-
-            presetNames.clear()
-            val numPresets = eq.numberOfPresets.toInt()
-            for (p in 0 until numPresets) {
-                presetNames.add(eq.getPresetName(p.toShort()))
-            }
-
-            eq.enabled = isEnabled
-            equalizer = eq
-
-            val bb = BassBoost(0, sessionId)
-            if (bb.strengthSupported) {
-                bb.setStrength(bassStrength.toShort())
-                bb.enabled = isEnabled
-            }
-            bassBoost = bb
-            isAvailable = true
-        } catch (_: Exception) {
-            isAvailable = false
-        }
-    }
-
-    fun setEqualizerEnabled(enabled: Boolean) {
-        isEnabled = enabled
-        try {
-            equalizer?.enabled = enabled
-            bassBoost?.enabled = enabled
-        } catch (_: Exception) {
-        }
-    }
-
-    fun setBandLevel(bandIndex: Int, level: Int) {
-        if (bandIndex !in bandLevels.indices) return
-        val clamped = level.coerceIn(minBandLevel, maxBandLevel)
-        bandLevels[bandIndex] = clamped
-        selectedPresetIndex = -1
-        try {
-            equalizer?.setBandLevel(bandIndex.toShort(), clamped.toShort())
-        } catch (_: Exception) {
-        }
-    }
-
-    fun applyPreset(presetIndex: Int) {
-        val eq = equalizer ?: return
-        try {
-            eq.usePreset(presetIndex.toShort())
-            selectedPresetIndex = presetIndex
-            for (i in bandLevels.indices) {
-                bandLevels[i] = eq.getBandLevel(i.toShort()).toInt()
-            }
-        } catch (_: Exception) {
-        }
-    }
-
-    fun setBassBoostStrength(strength: Int) {
-        val clamped = strength.coerceIn(0, 1000)
-        bassStrength = clamped
-        try {
-            bassBoost?.setStrength(clamped.toShort())
-        } catch (_: Exception) {
-        }
-    }
-
-    fun release() {
-        try {
-            equalizer?.release()
-        } catch (_: Exception) {
-        }
-        try {
-            bassBoost?.release()
-        } catch (_: Exception) {
-        }
-        equalizer = null
-        bassBoost = null
-    }
-}
-EOF
-
-cat << 'EOF' > app/src/main/java/com/amoled/musicplayer/StorageHelper.kt
+cat << 'EOF' > "$PKG_DIR/StorageHelper.kt"
 package com.amoled.musicplayer
 
 import android.content.Context
@@ -390,181 +266,86 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.util.LruCache
 import androidx.compose.ui.graphics.Color
-import androidx.documentfile.provider.DocumentFile
-import androidx.palette.graphics.Palette
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 object StorageHelper {
     private const val PREFS_NAME = "amoled_music_prefs"
-    private const val KEY_FOLDER_URI = "selected_folder_uri"
-    private const val KEY_FAVORITES = "favorite_uris"
-    private const val KEY_PLAYLISTS = "user_playlists"
-    private const val KEY_DEVICE_ID = "lan_device_id"
+    private const val KEY_DEVICE_ID = "device_id"
+    private const val KEY_FOLDER_URI = "folder_uri"
+    private const val KEY_FAVORITES = "favorites_json"
+    private const val KEY_PLAYLISTS = "playlists_json"
 
     private val gson = Gson()
-    private val artCache = object : LruCache<String, Bitmap>(50) {}
-    private val colorPairCache = object : LruCache<String, Pair<Color, Color>>(80) {}
+    private val audioExtensions = setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus")
 
-    private val audioExtensions = setOf("mp3", "m4a", "aac", "flac", "wav", "ogg", "opus")
+    // Fast in-memory caches so scrolling and re-opening are instantaneous
+    private val artMemoryCache = object : LruCache<String, ImageBitmap>(80) {}
+    private val missingArtSet = ConcurrentHashMap<String, Boolean>()
+    private val vibrantColorCache = ConcurrentHashMap<String, Pair<Color, Color>>()
 
-    fun getOrCreateDeviceId(context: Context): String {
+    fun getDeviceId(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val existing = prefs.getString(KEY_DEVICE_ID, null)
         if (!existing.isNullOrBlank()) return existing
-        val generated = "android-${UUID.randomUUID().toString().take(8)}"
-        prefs.edit().putString(KEY_DEVICE_ID, generated).apply()
-        return generated
+        val created = "android-${UUID.randomUUID().toString().take(8)}"
+        prefs.edit().putString(KEY_DEVICE_ID, created).apply()
+        return created
     }
 
-    fun saveFolderUri(context: Context, uri: Uri) {
+    fun getSavedFolderUri(context: Context): String? {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_FOLDER_URI, null)
+    }
+
+    fun saveFolderUri(context: Context, uriString: String) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putString(KEY_FOLDER_URI, uri.toString())
+            .putString(KEY_FOLDER_URI, uriString)
             .apply()
-    }
-
-    fun getSavedFolderUri(context: Context): Uri? {
-        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_FOLDER_URI, null) ?: return null
-        return Uri.parse(raw)
-    }
-
-    fun getFolderDisplayName(context: Context, uri: Uri): String {
-        return DocumentFile.fromTreeUri(context, uri)?.name ?: "Selected Folder"
-    }
-
-    suspend fun loadSongsFromFolder(context: Context, folderUri: Uri): List<Song> = withContext(Dispatchers.IO) {
-        val rootDoc = DocumentFile.fromTreeUri(context, folderUri) ?: return@withContext emptyList()
-        val files = rootDoc.listFiles()
-        val songs = mutableListOf<Song>()
-
-        for (doc in files) {
-            if (!doc.isFile) continue
-            val fileName = doc.name ?: continue
-            val ext = fileName.substringAfterLast('.', "").lowercase()
-            val mime = doc.type ?: ""
-            if (!mime.startsWith("audio/") && ext !in audioExtensions) continue
-
-            var title = fileName.substringBeforeLast('.')
-            var artist = "Unknown Artist"
-            var duration = 0L
-
-            val retriever = MediaMetadataRetriever()
-            try {
-                retriever.setDataSource(context, doc.uri)
-                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }?.let {
-                    title = it
-                }
-                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() }?.let {
-                    artist = it
-                }
-                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let {
-                    duration = it
-                }
-            } catch (_: Exception) {
-            } finally {
-                try {
-                    retriever.release()
-                } catch (_: Exception) {
-                }
-            }
-
-            songs.add(
-                Song(
-                    uriString = doc.uri.toString(),
-                    title = title,
-                    artist = artist,
-                    durationMs = duration,
-                    lastModified = doc.lastModified(),
-                    fileName = fileName
-                )
-            )
-        }
-        songs.sortedBy { it.title.lowercase() }
-    }
-
-    suspend fun loadAlbumArt(context: Context, uriString: String): Bitmap? = withContext(Dispatchers.IO) {
-        artCache.get(uriString)?.let { return@withContext it }
-        val retriever = MediaMetadataRetriever()
-        try {
-            retriever.setDataSource(context, Uri.parse(uriString))
-            val bytes = retriever.embeddedPicture ?: return@withContext null
-            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            if (bmp != null) artCache.put(uriString, bmp)
-            bmp
-        } catch (_: Exception) {
-            null
-        } finally {
-            try {
-                retriever.release()
-            } catch (_: Exception) {
-            }
-        }
-    }
-
-    private fun darkenSwatchColor(rawInt: Int, factor: Float): Color {
-        val r = ((android.graphics.Color.red(rawInt) * factor).toInt()).coerceIn(12, 225)
-        val g = ((android.graphics.Color.green(rawInt) * factor).toInt()).coerceIn(12, 225)
-        val b = ((android.graphics.Color.blue(rawInt) * factor).toInt()).coerceIn(12, 225)
-        return Color(r, g, b)
-    }
-
-    suspend fun extractCoverAccentColors(context: Context, uriString: String): Pair<Color, Color> = withContext(Dispatchers.IO) {
-        colorPairCache.get(uriString)?.let { return@withContext it }
-        val defaultPair = Pair(Color(0xFF144B27), Color(0xFF0A2E17))
-        val bmp = loadAlbumArt(context, uriString) ?: return@withContext defaultPair
-        val palette = Palette.from(bmp).generate()
-
-        val primaryRaw = palette.vibrantSwatch?.rgb
-            ?: palette.darkVibrantSwatch?.rgb
-            ?: palette.dominantSwatch?.rgb
-            ?: palette.darkMutedSwatch?.rgb
-            ?: return@withContext defaultPair
-
-        val secondaryRaw = palette.darkVibrantSwatch?.rgb
-            ?: palette.mutedSwatch?.rgb
-            ?: palette.darkMutedSwatch?.rgb
-            ?: primaryRaw
-
-        val primaryColor = darkenSwatchColor(primaryRaw, 0.72f)
-        val secondaryColor = if (secondaryRaw == primaryRaw) {
-            darkenSwatchColor(primaryRaw, 0.42f)
-        } else {
-            darkenSwatchColor(secondaryRaw, 0.55f)
-        }
-
-        val pair = Pair(primaryColor, secondaryColor)
-        colorPairCache.put(uriString, pair)
-        pair
     }
 
     fun getFavorites(context: Context): Set<String> {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getStringSet(KEY_FAVORITES, emptySet()) ?: emptySet()
+        val json = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_FAVORITES, null) ?: return emptySet()
+        return try {
+            val type = object : TypeToken<Set<String>>() {}.type
+            gson.fromJson<Set<String>>(json, type) ?: emptySet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
+    fun saveFavorites(context: Context, favorites: Set<String>) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_FAVORITES, gson.toJson(favorites))
+            .apply()
     }
 
     fun toggleFavorite(context: Context, uriString: String): Set<String> {
-        val current = getFavorites(context).toMutableSet()
-        if (current.contains(uriString)) current.remove(uriString) else current.add(uriString)
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putStringSet(KEY_FAVORITES, current)
-            .apply()
-        return current
+        val updated = getFavorites(context).toMutableSet()
+        if (updated.contains(uriString)) updated.remove(uriString) else updated.add(uriString)
+        saveFavorites(context, updated)
+        return updated
     }
 
     fun getPlaylists(context: Context): List<UserPlaylist> {
         val json = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_PLAYLISTS, null) ?: return emptyList()
-        val type = object : TypeToken<List<UserPlaylist>>() {}.type
         return try {
-            gson.fromJson(json, type) ?: emptyList()
+            val type = object : TypeToken<List<UserPlaylist>>() {}.type
+            gson.fromJson<List<UserPlaylist>>(json, type) ?: emptyList()
         } catch (_: Exception) {
             emptyList()
         }
@@ -576,6 +357,273 @@ object StorageHelper {
             .putString(KEY_PLAYLISTS, gson.toJson(playlists))
             .apply()
     }
+
+    // 1. Instant cached library snapshot for zero-delay startup
+    private fun getCacheFile(context: Context): File = File(context.filesDir, "songs_cache_v2.json")
+
+    fun loadCachedSongsInstant(context: Context, folderUriString: String): List<Song> {
+        return try {
+            val file = getCacheFile(context)
+            if (!file.exists()) return emptyList()
+            val wrapper = gson.fromJson(file.readText(Charsets.UTF_8), CachedLibraryWrapper::class.java)
+            if (wrapper != null && wrapper.folderUri == folderUriString) {
+                wrapper.songs
+            } else {
+                emptyList()
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun saveCachedSongs(context: Context, folderUriString: String, songs: List<Song>) {
+        try {
+            val wrapper = CachedLibraryWrapper(folderUriString, songs)
+            getCacheFile(context).writeText(gson.toJson(wrapper), Charsets.UTF_8)
+        } catch (_: Exception) {
+        }
+    }
+
+    private data class CachedLibraryWrapper(
+        val folderUri: String,
+        val songs: List<Song>
+    )
+
+    // 2. Fast single-query ContentResolver folder scan + incremental metadata caching
+    suspend fun syncSongsFromFolder(context: Context, folderUriString: String): List<Song> = withContext(Dispatchers.IO) {
+        val treeUri = Uri.parse(folderUriString)
+        val existingByUri = loadCachedSongsInstant(context, folderUriString).associateBy { it.uriString }
+        val result = mutableListOf<Song>()
+
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+            treeUri,
+            DocumentsContract.getTreeDocumentId(treeUri)
+        )
+
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED
+        )
+
+        try {
+            context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val modCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+
+                while (cursor.moveToNext()) {
+                    val docId = cursor.getString(idCol) ?: continue
+                    val displayName = cursor.getString(nameCol) ?: continue
+                    val mimeType = cursor.getString(mimeCol) ?: ""
+                    val lastMod = if (cursor.isNull(modCol)) 0L else cursor.getLong(modCol)
+
+                    if (mimeType == DocumentsContract.Document.MIME_TYPE_DIR) continue
+                    val ext = displayName.substringAfterLast('.', "").lowercase()
+                    if (!mimeType.startsWith("audio/") && ext !in audioExtensions) continue
+
+                    val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                    val uriStr = docUri.toString()
+
+                    // Reuse already-indexed metadata if the file hasn't been modified
+                    val cached = existingByUri[uriStr]
+                    if (cached != null && cached.dateModified == lastMod && cached.title.isNotBlank()) {
+                        result.add(cached)
+                    } else {
+                        result.add(extractFullSongMetadata(context, docUri, displayName, lastMod))
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        val sorted = result.sortedBy { it.title.lowercase() }
+        saveCachedSongs(context, folderUriString, sorted)
+        sorted
+    }
+
+    private fun extractFullSongMetadata(
+        context: Context,
+        uri: Uri,
+        fileName: String,
+        lastModified: Long
+    ): Song {
+        val fallbackTitle = fileName.substringBeforeLast('.')
+        var title = fallbackTitle
+        var artist = "Unknown Artist"
+        var album = "Unknown Album"
+        var composer = ""
+        var genre = ""
+        var year = ""
+        var bitrateKbps = 0
+        var durationMs = 0L
+
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(context, uri)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                ?.takeIf { it.isNotBlank() }?.let { title = it.trim() }
+
+            val mainArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.trim().orEmpty()
+            val albumArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)?.trim().orEmpty()
+            artist = when {
+                mainArtist.isNotBlank() -> mainArtist
+                albumArtist.isNotBlank() -> albumArtist
+                else -> "Unknown Artist"
+            }
+
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                ?.takeIf { it.isNotBlank() }?.let { album = it.trim() }
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COMPOSER)
+                ?.takeIf { it.isNotBlank() }?.let { composer = it.trim() }
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
+                ?.takeIf { it.isNotBlank() }?.let { genre = it.trim() }
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
+                ?.takeIf { it.isNotBlank() }?.let { year = it.trim() }
+
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull()?.let { durationMs = it }
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
+                ?.toIntOrNull()?.let { bitrateKbps = it / 1000 }
+        } catch (_: Exception) {
+        } finally {
+            try {
+                retriever.release()
+            } catch (_: Exception) {
+            }
+        }
+
+        return Song(
+            uriString = uri.toString(),
+            title = title,
+            artist = artist,
+            album = album,
+            composer = composer,
+            genre = genre,
+            year = year,
+            bitrateKbps = bitrateKbps,
+            durationMs = durationMs,
+            dateModified = lastModified,
+            fileName = fileName
+        )
+    }
+
+    private fun decodeEmbeddedBitmap(context: Context, uriString: String, maxSize: Int): Bitmap? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(context, Uri.parse(uriString))
+            val bytes = retriever.embeddedPicture ?: return null
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            var sample = 1
+            while (opts.outWidth / sample > maxSize || opts.outHeight / sample > maxSize) {
+                sample *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+        } catch (_: Exception) {
+            null
+        } finally {
+            try {
+                retriever.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    suspend fun loadAlbumArt(context: Context, uriString: String, large: Boolean = false): ImageBitmap? =
+        withContext(Dispatchers.IO) {
+            val cacheKey = "${if (large) "L" else "S"}:$uriString"
+            artMemoryCache.get(cacheKey)?.let { return@withContext it }
+            if (missingArtSet.containsKey(uriString)) return@withContext null
+
+            val bmp = decodeEmbeddedBitmap(context, uriString, if (large) 640 else 160)
+            if (bmp != null) {
+                val img = bmp.asImageBitmap()
+                artMemoryCache.put(cacheKey, img)
+                img
+            } else {
+                missingArtSet[uriString] = true
+                null
+            }
+        }
+
+    // 3. Brighter Spotify-style vibrant album palette extraction
+    suspend fun extractVibrantAlbumColors(context: Context, uriString: String): Pair<Color, Color> =
+        withContext(Dispatchers.IO) {
+            vibrantColorCache[uriString]?.let { return@withContext it }
+            val fallback = Pair(Color(0xFF1ED760), Color(0xFF145C2E))
+            val bmp = decodeEmbeddedBitmap(context, uriString, 96) ?: return@withContext fallback
+
+            var sumR = 0L
+            var sumG = 0L
+            var sumB = 0L
+            var bestR = 0
+            var bestG = 0
+            var bestB = 0
+            var bestScore = -1f
+            var count = 0
+
+            val stepX = (bmp.width / 20).coerceAtLeast(1)
+            val stepY = (bmp.height / 20).coerceAtLeast(1)
+
+            for (x in 0 until bmp.width step stepX) {
+                for (y in 0 until bmp.height step stepY) {
+                    val pixel = bmp.getPixel(x, y)
+                    val r = android.graphics.Color.red(pixel)
+                    val g = android.graphics.Color.green(pixel)
+                    val b = android.graphics.Color.blue(pixel)
+                    sumR += r
+                    sumG += g
+                    sumB += b
+                    count++
+
+                    val hsv = FloatArray(3)
+                    android.graphics.Color.RGBToHSV(r, g, b, hsv)
+                    val sat = hsv[1]
+                    val value = hsv[2]
+                    // Prefer rich, vivid colors that are bright enough to glow on AMOLED
+                    if (value in 0.25f..0.95f) {
+                        val score = sat * 1.4f + value * 0.6f
+                        if (score > bestScore) {
+                            bestScore = score
+                            bestR = r
+                            bestG = g
+                            bestB = b
+                        }
+                    }
+                }
+            }
+
+            if (count == 0) return@withContext fallback
+
+            val avgR = (sumR / count).toInt()
+            val avgG = (sumG / count).toInt()
+            val avgB = (sumB / count).toInt()
+
+            val baseR = if (bestScore > 0.35f) bestR else avgR
+            val baseG = if (bestScore > 0.35f) bestG else avgG
+            val baseB = if (bestScore > 0.35f) bestB else avgB
+
+            // Boost brightness & saturation for Spotify-like vivid gradient backdrop
+            val hsvPrimary = FloatArray(3)
+            android.graphics.Color.RGBToHSV(baseR, baseG, baseB, hsvPrimary)
+            hsvPrimary[1] = (hsvPrimary[1] * 1.18f).coerceIn(0.35f, 0.92f)
+            hsvPrimary[2] = (hsvPrimary[2] * 1.15f).coerceIn(0.42f, 0.84f)
+            val brightInt = android.graphics.Color.HSVToColor(hsvPrimary)
+
+            val hsvSecondary = FloatArray(3)
+            android.graphics.Color.RGBToHSV(baseR, baseG, baseB, hsvSecondary)
+            hsvSecondary[1] = (hsvSecondary[1] * 1.10f).coerceIn(0.30f, 0.88f)
+            hsvSecondary[2] = (hsvSecondary[2] * 0.72f).coerceIn(0.24f, 0.56f)
+            val midInt = android.graphics.Color.HSVToColor(hsvSecondary)
+
+            val pair = Pair(Color(brightInt), Color(midInt))
+            vibrantColorCache[uriString] = pair
+            pair
+        }
 
     fun findMatchingSong(songs: List<Song>, title: String, artist: String, fileName: String): Song? {
         val cleanTitle = title.trim().lowercase()
@@ -606,7 +654,49 @@ object StorageHelper {
 }
 EOF
 
-cat << 'EOF' > app/src/main/java/com/amoled/musicplayer/LanSyncManager.kt
+cat << 'EOF' > "$PKG_DIR/PlaybackService.kt"
+package com.amoled.musicplayer
+
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+
+class PlaybackService : MediaSessionService() {
+    private var mediaSession: MediaSession? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+
+        val player = ExoPlayer.Builder(this)
+            .setAudioAttributes(audioAttributes, true)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+
+        mediaSession = MediaSession.Builder(this, player).build()
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
+        return mediaSession
+    }
+
+    override fun onDestroy() {
+        mediaSession?.run {
+            player.release()
+            release()
+            mediaSession = null
+        }
+        super.onDestroy()
+    }
+}
+EOF
+
+cat << 'EOF' > "$PKG_DIR/LanSyncManager.kt"
 package com.amoled.musicplayer
 
 import android.content.Context
@@ -643,9 +733,8 @@ class LanSyncManager(
 
     private val gson = Gson()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val nsdManager = context.getSystemService(Context.NSD_SERVICE) as NsdManager
 
-    val localDeviceId: String = StorageHelper.getOrCreateDeviceId(context)
+    val localDeviceId: String = StorageHelper.getDeviceId(context)
     val localDeviceName: String = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android Phone"
 
     val discoveredDevices = mutableStateListOf<LanDevice>()
@@ -654,6 +743,7 @@ class LanSyncManager(
 
     private var serverSocket: ServerSocket? = null
     private var serverJob: Job? = null
+    private var nsdManager: NsdManager? = null
     private var registrationListener: NsdManager.RegistrationListener? = null
     private var discoveryListener: NsdManager.DiscoveryListener? = null
     private var isStarted = false
@@ -661,25 +751,104 @@ class LanSyncManager(
     fun start() {
         if (isStarted) return
         isStarted = true
-        try {
-            val socket = ServerSocket(0)
-            serverSocket = socket
-            val localPort = socket.localPort
+        scope.launch {
+            try {
+                val socket = ServerSocket(0)
+                serverSocket = socket
+                val localPort = socket.localPort
 
-            serverJob = scope.launch {
-                while (isActive && !socket.isClosed) {
-                    try {
-                        val client = socket.accept()
-                        launch { handleClient(client) }
-                    } catch (_: Exception) {
+                serverJob = launch {
+                    while (isActive && !socket.isClosed) {
+                        try {
+                            val client = socket.accept()
+                            launch { handleClient(client) }
+                        } catch (_: Exception) {
+                        }
                     }
                 }
-            }
 
-            registerNsdService(localPort)
-            startNsdDiscovery()
-        } catch (_: Exception) {
-            isStarted = false
+                val manager = context.getSystemService(Context.NSD_SERVICE) as? NsdManager ?: return@launch
+                nsdManager = manager
+
+                val serviceInfo = NsdServiceInfo().apply {
+                    serviceName = "AmoledMusic-$localDeviceId"
+                    serviceType = SERVICE_TYPE
+                    port = localPort
+                    setAttribute("id", localDeviceId)
+                    setAttribute("name", localDeviceName)
+                    setAttribute("platform", "android")
+                }
+
+                val regListener = object : NsdManager.RegistrationListener {
+                    override fun onServiceRegistered(info: NsdServiceInfo) {}
+                    override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) {}
+                    override fun onServiceUnregistered(info: NsdServiceInfo) {}
+                    override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) {}
+                }
+                registrationListener = regListener
+                manager.registerService(serviceInfo, NsdManager.PROTOCOL_DNS_SD, regListener)
+
+                val discListener = object : NsdManager.DiscoveryListener {
+                    override fun onDiscoveryStarted(regType: String) {}
+                    override fun onDiscoveryStopped(serviceType: String) {}
+                    override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {}
+                    override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
+
+                    override fun onServiceFound(service: NsdServiceInfo) {
+                        if (!service.serviceType.contains("_amoledmusic")) return
+                        if (service.serviceName.contains(localDeviceId)) return
+
+                        @Suppress("DEPRECATION")
+                        manager.resolveService(service, object : NsdManager.ResolveListener {
+                            override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {}
+
+                            override fun onServiceResolved(resolved: NsdServiceInfo) {
+                                val attrs = resolved.attributes
+                                val id = attrs["id"]?.toString(Charsets.UTF_8)
+                                    ?: resolved.serviceName.removePrefix("AmoledMusic-")
+                                if (id == localDeviceId) return
+
+                                @Suppress("DEPRECATION")
+                                val hostAddress = resolved.host?.hostAddress ?: return
+                                val name = attrs["name"]?.toString(Charsets.UTF_8) ?: "Windows PC"
+                                val platform = attrs["platform"]?.toString(Charsets.UTF_8) ?: "windows"
+
+                                val peer = LanDevice(
+                                    deviceId = id,
+                                    deviceName = name,
+                                    platform = platform,
+                                    host = hostAddress,
+                                    port = resolved.port
+                                )
+
+                                scope.launch(Dispatchers.Main) {
+                                    val idx = discoveredDevices.indexOfFirst { it.deviceId == id }
+                                    if (idx >= 0) {
+                                        discoveredDevices[idx] = peer
+                                    } else {
+                                        discoveredDevices.add(peer)
+                                    }
+                                }
+                            }
+                        })
+                    }
+
+                    override fun onServiceLost(service: NsdServiceInfo) {
+                        val lostName = service.serviceName
+                        scope.launch(Dispatchers.Main) {
+                            discoveredDevices.removeAll { lostName.contains(it.deviceId) }
+                            if (activeTargetDevice != null && lostName.contains(activeTargetDevice!!.deviceId)) {
+                                activeTargetDevice = null
+                                remotePlaybackState = null
+                            }
+                        }
+                    }
+                }
+                discoveryListener = discListener
+                manager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discListener)
+            } catch (_: Exception) {
+                isStarted = false
+            }
         }
     }
 
@@ -700,97 +869,6 @@ class LanSyncManager(
                 client.close()
             } catch (_: Exception) {
             }
-        }
-    }
-
-    private fun registerNsdService(port: Int) {
-        val serviceInfo = NsdServiceInfo().apply {
-            serviceName = "AmoledMusic-$localDeviceId"
-            serviceType = SERVICE_TYPE
-            setPort(port)
-            setAttribute("id", localDeviceId)
-            setAttribute("name", localDeviceName)
-            setAttribute("platform", "android")
-        }
-
-        val listener = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(info: NsdServiceInfo) {}
-            override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) {}
-            override fun onServiceUnregistered(info: NsdServiceInfo) {}
-            override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) {}
-        }
-        registrationListener = listener
-        try {
-            nsdManager.registerService(serviceInfo, NsdManager.PROTOCOL_DNS_SD, listener)
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun startNsdDiscovery() {
-        val listener = object : NsdManager.DiscoveryListener {
-            override fun onDiscoveryStarted(regType: String) {}
-            override fun onDiscoveryStopped(serviceType: String) {}
-            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {}
-            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
-
-            override fun onServiceFound(serviceInfo: NsdServiceInfo) {
-                if (!serviceInfo.serviceType.contains("_amoledmusic")) return
-                if (serviceInfo.serviceName.contains(localDeviceId)) return
-                resolvePeer(serviceInfo)
-            }
-
-            override fun onServiceLost(serviceInfo: NsdServiceInfo) {
-                val lostName = serviceInfo.serviceName
-                scope.launch(Dispatchers.Main) {
-                    discoveredDevices.removeAll { lostName.contains(it.deviceId) }
-                    if (activeTargetDevice != null && lostName.contains(activeTargetDevice!!.deviceId)) {
-                        activeTargetDevice = null
-                        remotePlaybackState = null
-                    }
-                }
-            }
-        }
-        discoveryListener = listener
-        try {
-            nsdManager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
-        } catch (_: Exception) {
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun resolvePeer(serviceInfo: NsdServiceInfo) {
-        try {
-            nsdManager.resolveService(serviceInfo, object : NsdManager.ResolveListener {
-                override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {}
-                override fun onServiceResolved(resolved: NsdServiceInfo) {
-                    val hostAddress = resolved.host?.hostAddress ?: return
-                    val port = resolved.port
-                    val attrs = resolved.attributes
-                    val id = attrs["id"]?.toString(Charsets.UTF_8)
-                        ?: resolved.serviceName.removePrefix("AmoledMusic-")
-                    if (id == localDeviceId) return
-
-                    val name = attrs["name"]?.toString(Charsets.UTF_8) ?: "Windows PC"
-                    val platform = attrs["platform"]?.toString(Charsets.UTF_8) ?: "windows"
-
-                    val peer = LanDevice(
-                        deviceId = id,
-                        deviceName = name,
-                        platform = platform,
-                        host = hostAddress,
-                        port = port
-                    )
-                    scope.launch(Dispatchers.Main) {
-                        val existingIndex = discoveredDevices.indexOfFirst { it.deviceId == id }
-                        if (existingIndex >= 0) {
-                            discoveredDevices[existingIndex] = peer
-                        } else {
-                            discoveredDevices.add(peer)
-                        }
-                    }
-                }
-            })
-        } catch (_: Exception) {
         }
     }
 
@@ -825,11 +903,11 @@ class LanSyncManager(
     fun stop() {
         isStarted = false
         try {
-            registrationListener?.let { nsdManager.unregisterService(it) }
+            discoveryListener?.let { nsdManager?.stopServiceDiscovery(it) }
         } catch (_: Exception) {
         }
         try {
-            discoveryListener?.let { nsdManager.stopServiceDiscovery(it) }
+            registrationListener?.let { nsdManager?.unregisterService(it) }
         } catch (_: Exception) {
         }
         try {
@@ -841,71 +919,17 @@ class LanSyncManager(
 }
 EOF
 
-cat << 'EOF' > app/src/main/java/com/amoled/musicplayer/PlaybackService.kt
+cat << 'EOF' > "$PKG_DIR/MainActivity.kt"
 package com.amoled.musicplayer
 
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
-import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
-
-class PlaybackService : MediaSessionService() {
-    private var mediaSession: MediaSession? = null
-
-    override fun onCreate() {
-        super.onCreate()
-        val audioAttributes = AudioAttributes.Builder()
-            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-            .setUsage(C.USAGE_MEDIA)
-            .build()
-
-        val player = ExoPlayer.Builder(this)
-            .setAudioAttributes(audioAttributes, true)
-            .setHandleAudioBecomingNoisy(true)
-            .build()
-
-        AudioEffectsManager.bindToSession(player.audioSessionId)
-        player.addListener(object : Player.Listener {
-            override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                AudioEffectsManager.bindToSession(audioSessionId)
-            }
-        })
-
-        mediaSession = MediaSession.Builder(this, player).build()
-    }
-
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
-        return mediaSession
-    }
-
-    override fun onDestroy() {
-        AudioEffectsManager.release()
-        mediaSession?.run {
-            player.release()
-            release()
-            mediaSession = null
-        }
-        super.onDestroy()
-    }
-}
-EOF
-
-cat << 'EOF' > app/src/main/java/com/amoled/musicplayer/MainActivity.kt
-package com.amoled.musicplayer
-
-import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -923,30 +947,34 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -957,7 +985,6 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
-import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
@@ -968,14 +995,16 @@ import java.util.concurrent.TimeUnit
 
 private val AmoledBlack = Color(0xFF000000)
 private val SurfaceDark = Color(0xFF121212)
-private val CardElevated = Color(0xFF1E1E1E)
+private val CardElevated = Color(0xFF1C1C1C)
+private val SearchPillBg = Color(0xFF181818)
 private val SpotifyGreen = Color(0xFF1DB954)
 private val TextPrimary = Color(0xFFFFFFFF)
-private val TextSecondary = Color(0xFFB3B3B3)
+private val TextSecondary = Color(0xFFB8B8B8)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {
             val darkColors = darkColorScheme(
                 primary = SpotifyGreen,
@@ -989,7 +1018,7 @@ class MainActivity : ComponentActivity() {
             )
             MaterialTheme(colorScheme = darkColors) {
                 Surface(modifier = Modifier.fillMaxSize(), color = AmoledBlack) {
-                    MusicPlayerApp()
+                    AmoledMusicPlayerApp()
                 }
             }
         }
@@ -998,112 +1027,150 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MusicPlayerApp() {
+fun AmoledMusicPlayerApp() {
     val context = LocalContext.current
     val uiScope = rememberCoroutineScope()
 
     var folderUri by remember { mutableStateOf(StorageHelper.getSavedFolderUri(context)) }
-    var folderName by remember { mutableStateOf(folderUri?.let { StorageHelper.getFolderDisplayName(context, it) } ?: "") }
-    var allSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
-    var isLoadingSongs by remember { mutableStateOf(false) }
+    // Load cached library synchronously on frame 1 so there is zero startup delay
+    var allSongs by remember {
+        mutableStateOf(
+            folderUri?.let { StorageHelper.loadCachedSongsInstant(context, it) } ?: emptyList()
+        )
+    }
+    var isSyncingFolder by remember { mutableStateOf(false) }
 
     var favorites by remember { mutableStateOf(StorageHelper.getFavorites(context)) }
     var playlists by remember { mutableStateOf(StorageHelper.getPlaylists(context)) }
-    var selectedPlaylistId by remember { mutableStateOf<String?>(null) }
 
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Songs, 1 = Favorites, 2 = Playlists
+    var openedPlaylistId by remember { mutableStateOf<String?>(null) }
+
     var searchQuery by remember { mutableStateOf("") }
-    var isSearchActive by remember { mutableStateOf(false) }
     var sortOption by remember { mutableStateOf(SortOption.TITLE_ASC) }
     var showSortMenu by remember { mutableStateOf(false) }
 
-    var controller by remember { mutableStateOf<MediaController?>(null) }
-    var currentMediaUri by remember { mutableStateOf<String?>(null) }
-    var currentQueueIndex by remember { mutableIntStateOf(0) }
-    var queueItems by remember { mutableStateOf<List<Song>>(emptyList()) }
+    // Media3 Player Controller & Queue State
+    var mediaController by remember { mutableStateOf<MediaController?>(null) }
+    val playbackQueue = remember { mutableStateListOf<Song>() }
+    var currentQueueIndex by remember { mutableIntStateOf(-1) }
     var isPlaying by remember { mutableStateOf(false) }
+    var currentPositionMs by remember { mutableLongStateOf(0L) }
+    var totalDurationMs by remember { mutableLongStateOf(0L) }
     var shuffleEnabled by remember { mutableStateOf(false) }
-    var repeatMode by remember { mutableIntStateOf(Player.REPEAT_MODE_ALL) }
-    var currentPosition by remember { mutableLongStateOf(0L) }
-    var totalDuration by remember { mutableLongStateOf(0L) }
+    var repeatMode by remember { mutableIntStateOf(PlaybackRepeatMode.ALL) }
 
-    var showFullPlayer by remember { mutableStateOf(false) }
+    // Expanded Now Playing Sheet & Bottom Sheets
+    var isPlayerExpanded by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
-    var showEqualizerSheet by remember { mutableStateOf(false) }
     var showDevicesSheet by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var songForPlaylistDialog by remember { mutableStateOf<Song?>(null) }
+
     var sleepRemainingSec by remember { mutableIntStateOf(0) }
     var sleepAfterSong by remember { mutableStateOf(false) }
 
-    var songForPlaylistDialog by remember { mutableStateOf<Song?>(null) }
-    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var toastMessage by remember { mutableStateOf<String?>(null) }
+    var toastTriggerId by remember { mutableIntStateOf(0) }
 
-    // Floating pop-up feedback pill
-    var popupMessage by remember { mutableStateOf<String?>(null) }
-    var popupTriggerId by remember { mutableIntStateOf(0) }
-
-    fun showActionPopup(message: String) {
-        popupMessage = message
-        popupTriggerId += 1
+    fun showToast(msg: String) {
+        toastMessage = msg
+        toastTriggerId += 1
     }
 
-    LaunchedEffect(popupTriggerId) {
-        if (popupTriggerId > 0) {
-            delay(1800L)
-            popupMessage = null
+    LaunchedEffect(toastTriggerId) {
+        if (toastTriggerId > 0) {
+            delay(2000L)
+            toastMessage = null
+        }
+    }
+
+    // Folder Picker Launcher
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {
+            }
+            val uriStr = uri.toString()
+            StorageHelper.saveFolderUri(context, uriStr)
+            folderUri = uriStr
+        }
+    }
+
+    // Connect to background PlaybackService
+    DisposableEffect(Unit) {
+        val sessionToken = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val controllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
+        controllerFuture.addListener({
+            try {
+                val ctrl = controllerFuture.get()
+                mediaController = ctrl
+                isPlaying = ctrl.isPlaying
+                currentQueueIndex = ctrl.currentMediaItemIndex
+                totalDurationMs = ctrl.duration.coerceAtLeast(0L)
+
+                ctrl.addListener(object : Player.Listener {
+                    override fun onIsPlayingChanged(playing: Boolean) {
+                        isPlaying = playing
+                    }
+
+                    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        if (sleepAfterSong && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                            sleepAfterSong = false
+                            ctrl.pause()
+                            showToast("Sleep timer paused playback")
+                        }
+                        currentQueueIndex = ctrl.currentMediaItemIndex
+                        totalDurationMs = ctrl.duration.coerceAtLeast(0L)
+                    }
+
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_READY) {
+                            totalDurationMs = ctrl.duration.coerceAtLeast(0L)
+                        }
+                    }
+                })
+            } catch (_: Exception) {
+            }
+        }, MoreExecutors.directExecutor())
+
+        onDispose {
+            MediaController.releaseFuture(controllerFuture)
         }
     }
 
     fun Song.toMediaItem(): MediaItem {
+        val meta = MediaMetadata.Builder()
+            .setTitle(title)
+            .setArtist(artist)
+            .setAlbumTitle(album)
+            .build()
         return MediaItem.Builder()
-            .setMediaId(uriString)
             .setUri(Uri.parse(uriString))
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(title)
-                    .setArtist(artist)
-                    .build()
-            )
+            .setMediaId(uriString)
+            .setMediaMetadata(meta)
             .build()
     }
 
-    fun syncQueueFromController(mc: MediaController, songCatalog: List<Song>) {
-        val count = mc.mediaItemCount
-        val list = mutableListOf<Song>()
-        for (i in 0 until count) {
-            val item = mc.getMediaItemAt(i)
-            val id = item.mediaId
-            val found = songCatalog.find { it.uriString == id }
-            if (found != null) {
-                list.add(found)
-            } else {
-                list.add(
-                    Song(
-                        uriString = id,
-                        title = item.mediaMetadata.title?.toString() ?: "Track ${i + 1}",
-                        artist = item.mediaMetadata.artist?.toString() ?: "Unknown Artist",
-                        durationMs = 0L,
-                        lastModified = 0L
-                    )
-                )
-            }
-        }
-        queueItems = list
-        currentQueueIndex = mc.currentMediaItemIndex.coerceAtLeast(0)
-        currentMediaUri = mc.currentMediaItem?.mediaId
+    fun playSongListLocal(songs: List<Song>, startIndex: Int, startPosMs: Long = 0L) {
+        val ctrl = mediaController ?: return
+        if (songs.isEmpty()) return
+        playbackQueue.clear()
+        playbackQueue.addAll(songs)
+        val safeIdx = startIndex.coerceIn(0, songs.lastIndex)
+        currentQueueIndex = safeIdx
+        ctrl.setMediaItems(songs.map { it.toMediaItem() }, safeIdx, startPosMs)
+        ctrl.prepare()
+        ctrl.play()
     }
 
-    fun playLocalQueue(queue: List<Song>, startIndex: Int, startPositionMs: Long = 0L) {
-        val mc = controller ?: return
-        if (queue.isEmpty()) return
-        val items = queue.map { it.toMediaItem() }
-        mc.setMediaItems(items, startIndex, startPositionMs)
-        mc.prepare()
-        mc.play()
-        syncQueueFromController(mc, allSongs)
-    }
-
-    // Export local favorites & playlists as portable track keys for Wi-Fi sync
     fun buildPortableLibraryPacket(type: String): LanPacket {
         val catalog = allSongs
         val favKeys = favorites.mapNotNull { uri ->
@@ -1120,17 +1187,15 @@ fun MusicPlayerApp() {
             )
         }
 
-        val activeSong = queueItems.getOrNull(currentQueueIndex)
-            ?: catalog.find { it.uriString == currentMediaUri }
-
+        val activeSong = playbackQueue.getOrNull(currentQueueIndex)
         return LanPacket(
             type = type,
             title = activeSong?.title ?: "",
             artist = activeSong?.artist ?: "",
             fileName = activeSong?.fileName ?: "",
             isPlaying = isPlaying,
-            positionMs = currentPosition,
-            durationMs = totalDuration,
+            positionMs = currentPositionMs,
+            durationMs = totalDurationMs,
             shuffleEnabled = shuffleEnabled,
             repeatMode = repeatMode,
             favoriteKeys = favKeys,
@@ -1138,7 +1203,6 @@ fun MusicPlayerApp() {
         )
     }
 
-    // Merge incoming favorites & playlists from connected Windows PC
     fun mergeIncomingLibrary(packet: LanPacket) {
         val catalog = allSongs
         if (catalog.isEmpty()) return
@@ -1154,10 +1218,7 @@ fun MusicPlayerApp() {
             }
             if (changed) {
                 favorites = updatedFavs
-                context.getSharedPreferences("amoled_music_prefs", android.content.Context.MODE_PRIVATE)
-                    .edit()
-                    .putStringSet("favorite_uris", updatedFavs)
-                    .apply()
+                StorageHelper.saveFavorites(context, updatedFavs)
             }
         }
 
@@ -1198,18 +1259,20 @@ fun MusicPlayerApp() {
         }
     }
 
-    // Local Wi-Fi Link Manager (NSD + Lightweight JSON TCP Server)
+    // Home Wi-Fi LAN Sync Manager (Compatible with Windows Desktop App)
     val lanSyncManager = remember {
         LanSyncManager(context) { incoming ->
             uiScope.launch {
-                val mc = controller
+                val ctrl = mediaController
                 when (incoming.type) {
-                    "CMD_PLAY_PAUSE" -> mc?.let { if (it.isPlaying) it.pause() else it.play() }
-                    "CMD_PLAY" -> mc?.play()
-                    "CMD_PAUSE" -> mc?.pause()
-                    "CMD_NEXT" -> mc?.seekToNextMediaItem()
-                    "CMD_PREV" -> mc?.seekToPreviousMediaItem()
-                    "CMD_SEEK" -> mc?.seekTo(incoming.positionMs.coerceAtLeast(0L))
+                    "CMD_PLAY_PAUSE" -> if (ctrl != null) {
+                        if (ctrl.isPlaying) ctrl.pause() else ctrl.play()
+                    }
+                    "CMD_PLAY" -> ctrl?.play()
+                    "CMD_PAUSE" -> ctrl?.pause()
+                    "CMD_NEXT" -> ctrl?.seekToNext()
+                    "CMD_PREV" -> ctrl?.seekToPrevious()
+                    "CMD_SEEK" -> ctrl?.seekTo(incoming.positionMs.coerceAtLeast(0L))
                     "CMD_PLAY_TRACK" -> {
                         val match = StorageHelper.findMatchingSong(
                             allSongs,
@@ -1219,7 +1282,7 @@ fun MusicPlayerApp() {
                         )
                         if (match != null) {
                             val idx = allSongs.indexOfFirst { it.uriString == match.uriString }.coerceAtLeast(0)
-                            playLocalQueue(allSongs, idx, incoming.positionMs)
+                            playSongListLocal(allSongs, idx, incoming.positionMs)
                         }
                     }
                     "SYNC_LIBRARY" -> mergeIncomingLibrary(incoming)
@@ -1234,10 +1297,44 @@ fun MusicPlayerApp() {
         onDispose { lanSyncManager.stop() }
     }
 
+    // Silent background sync whenever folderUri changes
+    LaunchedEffect(folderUri) {
+        val uri = folderUri ?: return@LaunchedEffect
+        val cached = StorageHelper.loadCachedSongsInstant(context, uri)
+        if (cached.isNotEmpty()) {
+            allSongs = cached
+        }
+        isSyncingFolder = true
+        val refreshed = StorageHelper.syncSongsFromFolder(context, uri)
+        allSongs = refreshed
+        isSyncingFolder = false
+    }
+
+    // Position & Sleep Timer ticker
+    LaunchedEffect(mediaController, sleepRemainingSec) {
+        while (true) {
+            mediaController?.let { ctrl ->
+                currentPositionMs = ctrl.currentPosition.coerceAtLeast(0L)
+                val dur = ctrl.duration
+                if (dur > 0L) totalDurationMs = dur
+            }
+            if (sleepRemainingSec > 0) {
+                delay(1000L)
+                sleepRemainingSec -= 1
+                if (sleepRemainingSec == 0) {
+                    mediaController?.pause()
+                    showToast("Sleep timer paused playback")
+                }
+            } else {
+                delay(300L)
+            }
+        }
+    }
+
+    // Remote state polling + background library sync with Windows PC
     val activeRemoteDevice = lanSyncManager.activeTargetDevice
     val remotePlaybackState = lanSyncManager.remotePlaybackState
 
-    // Poll remote device state when controlling Windows PC + periodic background library sync
     LaunchedEffect(activeRemoteDevice, lanSyncManager.discoveredDevices.size, allSongs) {
         var tick = 0
         while (true) {
@@ -1255,9 +1352,7 @@ fun MusicPlayerApp() {
                         shuffleEnabled = reply.shuffleEnabled,
                         repeatMode = reply.repeatMode
                     )
-                    if (tick % 8 == 0) {
-                        mergeIncomingLibrary(reply)
-                    }
+                    if (tick % 8 == 0) mergeIncomingLibrary(reply)
                 }
             } else if (lanSyncManager.discoveredDevices.isNotEmpty() && tick % 10 == 0 && allSongs.isNotEmpty()) {
                 val syncPacket = buildPortableLibraryPacket("SYNC_LIBRARY")
@@ -1271,116 +1366,10 @@ fun MusicPlayerApp() {
         }
     }
 
-    // Notification permission on Android 13+
-    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
-    // Folder picker (Strict SAF folder access)
-    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-            try {
-                context.contentResolver.takePersistableUriPermission(uri, flags)
-            } catch (_: Exception) {
-            }
-            StorageHelper.saveFolderUri(context, uri)
-            folderUri = uri
-            folderName = StorageHelper.getFolderDisplayName(context, uri)
-        }
-    }
-
-    // Connect Media3 controller
-    DisposableEffect(Unit) {
-        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        val future = MediaController.Builder(context, token).buildAsync()
-        future.addListener({
-            try {
-                val mc = future.get()
-                mc.repeatMode = repeatMode
-                controller = mc
-                isPlaying = mc.isPlaying
-                shuffleEnabled = mc.shuffleModeEnabled
-                syncQueueFromController(mc, allSongs)
-
-                mc.addListener(object : Player.Listener {
-                    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                        currentMediaUri = mediaItem?.mediaId
-                        currentQueueIndex = mc.currentMediaItemIndex.coerceAtLeast(0)
-                        if (sleepAfterSong && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
-                            mc.pause()
-                            sleepAfterSong = false
-                        }
-                    }
-
-                    override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-                        syncQueueFromController(mc, allSongs)
-                    }
-
-                    override fun onIsPlayingChanged(playing: Boolean) {
-                        isPlaying = playing
-                    }
-
-                    override fun onShuffleModeEnabledChanged(enabled: Boolean) {
-                        shuffleEnabled = enabled
-                    }
-
-                    override fun onRepeatModeChanged(mode: Int) {
-                        repeatMode = mode
-                    }
-                })
-            } catch (_: Exception) {
-            }
-        }, MoreExecutors.directExecutor())
-
-        onDispose {
-            MediaController.releaseFuture(future)
-        }
-    }
-
-    LaunchedEffect(allSongs, controller) {
-        val mc = controller ?: return@LaunchedEffect
-        if (mc.mediaItemCount > 0) {
-            syncQueueFromController(mc, allSongs)
-        }
-    }
-
-    // Local Progress + Sleep Timer ticker
-    LaunchedEffect(controller, isPlaying, sleepRemainingSec) {
-        while (true) {
-            controller?.let { mc ->
-                currentPosition = mc.currentPosition.coerceAtLeast(0L)
-                totalDuration = mc.duration.takeIf { it > 0 } ?: 0L
-            }
-            if (sleepRemainingSec > 0) {
-                delay(1000L)
-                sleepRemainingSec -= 1
-                if (sleepRemainingSec == 0) {
-                    controller?.pause()
-                    showActionPopup("Sleep timer paused playback")
-                }
-            } else {
-                delay(300L)
-            }
-        }
-    }
-
-    // Load tracks when folder changes
-    LaunchedEffect(folderUri) {
-        val uri = folderUri ?: return@LaunchedEffect
-        isLoadingSongs = true
-        allSongs = StorageHelper.loadSongsFromFolder(context, uri)
-        isLoadingSongs = false
-    }
-
-    // Unified Play Helper (plays on Phone or on connected Windows PC)
-    fun playQueue(queue: List<Song>, startIndex: Int) {
+    fun playSongList(songs: List<Song>, startIndex: Int) {
         val target = lanSyncManager.activeTargetDevice
         if (target != null) {
-            val chosen = queue.getOrNull(startIndex) ?: return
+            val chosen = songs.getOrNull(startIndex) ?: return
             uiScope.launch {
                 val reply = lanSyncManager.sendPacket(
                     target,
@@ -1402,51 +1391,22 @@ fun MusicPlayerApp() {
                         durationMs = reply.durationMs
                     )
                 }
-                showActionPopup("Playing on ${target.deviceName}")
+                showToast("Playing on ${target.deviceName}")
             }
         } else {
-            playLocalQueue(queue, startIndex, 0L)
+            playSongListLocal(songs, startIndex, 0L)
         }
     }
 
-    fun playNextInQueue(song: Song) {
-        val mc = controller ?: return
-        if (mc.mediaItemCount == 0) {
-            playLocalQueue(listOf(song), 0)
-        } else {
-            val insertIndex = (mc.currentMediaItemIndex + 1).coerceAtMost(mc.mediaItemCount)
-            mc.addMediaItem(insertIndex, song.toMediaItem())
-            syncQueueFromController(mc, allSongs)
-        }
-        showActionPopup("Playing Next: ${song.title}")
-    }
-
-    fun addToEndOfQueue(song: Song) {
-        val mc = controller ?: return
-        if (mc.mediaItemCount == 0) {
-            playLocalQueue(listOf(song), 0)
-        } else {
-            mc.addMediaItem(song.toMediaItem())
-            syncQueueFromController(mc, allSongs)
-        }
-        showActionPopup("Added to Queue: ${song.title}")
-    }
-
-    // Seamless Handoff between Phone and Windows PC
     fun switchPlaybackDevice(newTarget: LanDevice?) {
         val previousTarget = lanSyncManager.activeTargetDevice
-        if (previousTarget?.deviceId == newTarget?.deviceId) {
-            showDevicesSheet = false
-            return
-        }
+        if (previousTarget?.deviceId == newTarget?.deviceId) return
 
         uiScope.launch {
             if (newTarget != null) {
-                // Hand off FROM Phone TO Windows PC
-                val localSong = queueItems.getOrNull(currentQueueIndex)
-                    ?: allSongs.find { it.uriString == currentMediaUri }
-                val pos = currentPosition
-                controller?.pause()
+                val localSong = playbackQueue.getOrNull(currentQueueIndex)
+                val pos = currentPositionMs
+                mediaController?.pause()
                 lanSyncManager.activeTargetDevice = newTarget
 
                 if (localSong != null) {
@@ -1471,9 +1431,8 @@ fun MusicPlayerApp() {
                         )
                     }
                 }
-                showActionPopup("Connected to ${newTarget.deviceName}")
+                showToast("Connected to ${newTarget.deviceName}")
             } else if (previousTarget != null) {
-                // Hand off FROM Windows PC TO This Phone
                 val state = lanSyncManager.remotePlaybackState
                 lanSyncManager.sendPacket(previousTarget, LanPacket(type = "CMD_PAUSE"))
                 lanSyncManager.activeTargetDevice = null
@@ -1488,37 +1447,16 @@ fun MusicPlayerApp() {
                     )
                     if (match != null) {
                         val idx = allSongs.indexOfFirst { it.uriString == match.uriString }.coerceAtLeast(0)
-                        playLocalQueue(allSongs, idx, state.positionMs)
+                        playSongListLocal(allSongs, idx, state.positionMs)
                     }
                 }
-                showActionPopup("Playing on This Phone")
-            }
-            showDevicesSheet = false
-        }
-    }
-
-    val sortedAndFilteredSongs = remember(allSongs, searchQuery, sortOption) {
-        val filtered = if (searchQuery.isBlank()) allSongs else {
-            allSongs.filter {
-                it.title.contains(searchQuery, ignoreCase = true) ||
-                    it.artist.contains(searchQuery, ignoreCase = true)
+                showToast("Playing on This Phone")
             }
         }
-        when (sortOption) {
-            SortOption.TITLE_ASC -> filtered.sortedBy { it.title.lowercase() }
-            SortOption.TITLE_DESC -> filtered.sortedByDescending { it.title.lowercase() }
-            SortOption.DURATION_DESC -> filtered.sortedByDescending { it.durationMs }
-            SortOption.RECENT -> filtered.sortedByDescending { it.lastModified }
-        }
     }
 
-    val localCurrentSong = remember(allSongs, queueItems, currentMediaUri, currentQueueIndex) {
-        queueItems.getOrNull(currentQueueIndex)
-            ?: allSongs.find { it.uriString == currentMediaUri }
-    }
-
-    // Active song shown in Mini-Player & Now Playing (Local or Remote Windows PC)
-    val displaySong = remember(activeRemoteDevice, remotePlaybackState, localCurrentSong, allSongs) {
+    val currentLocalSong = playbackQueue.getOrNull(currentQueueIndex)
+    val displaySong = remember(activeRemoteDevice, remotePlaybackState, currentLocalSong, allSongs) {
         if (activeRemoteDevice != null && remotePlaybackState != null && remotePlaybackState.title.isNotBlank()) {
             StorageHelper.findMatchingSong(
                 allSongs,
@@ -1529,12 +1467,12 @@ fun MusicPlayerApp() {
                 uriString = "remote://${remotePlaybackState.title}",
                 title = remotePlaybackState.title,
                 artist = remotePlaybackState.artist.ifBlank { activeRemoteDevice.deviceName },
+                album = "Playing on ${activeRemoteDevice.deviceName}",
                 durationMs = remotePlaybackState.durationMs,
-                lastModified = 0L,
                 fileName = remotePlaybackState.fileName
             )
         } else {
-            localCurrentSong
+            currentLocalSong
         }
     }
 
@@ -1547,21 +1485,36 @@ fun MusicPlayerApp() {
     val displayPosition = if (activeRemoteDevice != null) {
         remotePlaybackState?.positionMs ?: 0L
     } else {
-        currentPosition
+        currentPositionMs
     }
 
     val displayDuration = if (activeRemoteDevice != null) {
         remotePlaybackState?.durationMs ?: 0L
     } else {
-        totalDuration
+        totalDurationMs
     }
+
+    // Dynamic vibrant album colors shared by Expanded View & Minimized Bottom Bar
+    var targetAlbumColors by remember { mutableStateOf(Pair(Color(0xFF1ED760), Color(0xFF134E29))) }
+    LaunchedEffect(displaySong?.uriString) {
+        val uri = displaySong?.uriString
+        if (uri != null && !uri.startsWith("remote://")) {
+            targetAlbumColors = StorageHelper.extractVibrantAlbumColors(context, uri)
+        } else {
+            targetAlbumColors = Pair(Color(0xFF1ED760), Color(0xFF134E29))
+        }
+    }
+    val animatedVibrantPrimary by animateColorAsState(targetAlbumColors.first, tween(550))
+    val animatedVibrantSecondary by animateColorAsState(targetAlbumColors.second, tween(550))
 
     Box(modifier = Modifier.fillMaxSize().background(AmoledBlack)) {
         if (folderUri == null) {
+            // First-Launch Single-Folder Picker
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(AmoledBlack)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
                     .padding(32.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -1584,24 +1537,21 @@ fun MusicPlayerApp() {
                 Text(
                     text = "Your Music, One Folder",
                     color = TextPrimary,
-                    fontSize = 24.sp,
+                    fontSize = 26.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "Pick the exact folder where your music lives. Other folders, voice notes, and system sounds stay completely hidden.",
+                    text = "Pick the exact folder where your music is stored. Works 100% offline with instant startup and automatic home Wi-Fi sync.",
                     color = TextSecondary,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp
+                    fontSize = 14.sp
                 )
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(modifier = Modifier.height(28.dp))
                 Button(
-                    onClick = { folderPicker.launch(null) },
+                    onClick = { folderPickerLauncher.launch(null) },
                     colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = AmoledBlack),
                     shape = RoundedCornerShape(50),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
+                    modifier = Modifier.fillMaxWidth().height(52.dp)
                 ) {
                     Icon(Icons.Default.CreateNewFolder, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
@@ -1612,80 +1562,294 @@ fun MusicPlayerApp() {
             Scaffold(
                 containerColor = AmoledBlack,
                 topBar = {
-                    Column(modifier = Modifier.background(AmoledBlack)) {
-                        TopAppBar(
-                            colors = TopAppBarDefaults.topAppBarColors(containerColor = AmoledBlack),
-                            title = {
-                                if (isSearchActive) {
-                                    OutlinedTextField(
-                                        value = searchQuery,
-                                        onValueChange = { searchQuery = it },
-                                        placeholder = { Text("Search songs...", color = TextSecondary) },
-                                        singleLine = true,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = SpotifyGreen,
-                                            unfocusedBorderColor = CardElevated,
-                                            focusedTextColor = TextPrimary,
-                                            unfocusedTextColor = TextPrimary
-                                        )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(AmoledBlack)
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "Music",
+                                    color = TextPrimary,
+                                    fontSize = 26.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (isSyncingFolder && allSongs.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp,
+                                        color = SpotifyGreen
                                     )
-                                } else {
-                                    Column {
-                                        Text(
-                                            text = folderName,
-                                            color = TextPrimary,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 20.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = if (activeRemoteDevice != null) {
-                                                "Connected to ${activeRemoteDevice.deviceName}"
-                                            } else {
-                                                "${allSongs.size} tracks in folder"
-                                            },
-                                            color = SpotifyGreen,
-                                            fontSize = 12.sp
-                                        )
-                                    }
                                 }
-                            },
-                            actions = {
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { showDevicesSheet = true }) {
+                                    val hasPeers = lanSyncManager.discoveredDevices.isNotEmpty() || activeRemoteDevice != null
                                     Icon(
                                         imageVector = Icons.Default.Devices,
                                         contentDescription = "Connect to a Device",
-                                        tint = if (activeRemoteDevice != null || lanSyncManager.discoveredDevices.isNotEmpty()) {
-                                            SpotifyGreen
-                                        } else {
-                                            TextPrimary
-                                        }
+                                        tint = if (hasPeers) SpotifyGreen else TextPrimary
                                     )
                                 }
-                                IconButton(onClick = {
-                                    isSearchActive = !isSearchActive
-                                    if (!isSearchActive) searchQuery = ""
-                                }) {
+                                IconButton(onClick = { folderPickerLauncher.launch(null) }) {
                                     Icon(
-                                        imageVector = if (isSearchActive) Icons.Default.Close else Icons.Default.Search,
-                                        contentDescription = "Search",
-                                        tint = TextPrimary
+                                        imageVector = Icons.Default.FolderOpen,
+                                        contentDescription = "Change Folder",
+                                        tint = TextSecondary
                                     )
                                 }
-                                if (queueItems.isNotEmpty()) {
-                                    IconButton(onClick = { showQueueSheet = true }) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                                            contentDescription = "Playing Queue",
-                                            tint = TextPrimary
-                                        )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // Rounded Pill Search Bar
+                        RoundedPillSearchBar(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it }
+                        )
+                    }
+                },
+                bottomBar = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(AmoledBlack)
+                            .navigationBarsPadding()
+                    ) {
+                        // Colorful Spotify-Style Minimized Playing Bar
+                        if (displaySong != null) {
+                            ColorfulMiniPlayerBar(
+                                song = displaySong,
+                                isPlaying = displayIsPlaying,
+                                positionMs = displayPosition,
+                                durationMs = displayDuration,
+                                primaryColor = animatedVibrantPrimary,
+                                secondaryColor = animatedVibrantSecondary,
+                                remoteDeviceName = activeRemoteDevice?.deviceName,
+                                onExpand = { isPlayerExpanded = true },
+                                onTogglePlayPause = {
+                                    val target = lanSyncManager.activeTargetDevice
+                                    if (target != null) {
+                                        uiScope.launch { lanSyncManager.sendPacket(target, LanPacket(type = "CMD_PLAY_PAUSE")) }
+                                    } else {
+                                        mediaController?.let { if (it.isPlaying) it.pause() else it.play() }
+                                    }
+                                },
+                                onSkipNext = {
+                                    val target = lanSyncManager.activeTargetDevice
+                                    if (target != null) {
+                                        uiScope.launch { lanSyncManager.sendPacket(target, LanPacket(type = "CMD_NEXT")) }
+                                    } else {
+                                        mediaController?.seekToNext()
                                     }
                                 }
+                            )
+                        }
+
+                        NavigationBar(
+                            containerColor = AmoledBlack,
+                            tonalElevation = 0.dp
+                        ) {
+                            NavigationBarItem(
+                                selected = selectedTab == 0,
+                                onClick = {
+                                    selectedTab = 0
+                                    openedPlaylistId = null
+                                },
+                                icon = { Icon(Icons.Default.MusicNote, contentDescription = "Songs") },
+                                label = { Text("Songs") },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = SpotifyGreen,
+                                    selectedTextColor = SpotifyGreen,
+                                    indicatorColor = CardElevated,
+                                    unselectedIconColor = TextSecondary,
+                                    unselectedTextColor = TextSecondary
+                                )
+                            )
+                            NavigationBarItem(
+                                selected = selectedTab == 1,
+                                onClick = {
+                                    selectedTab = 1
+                                    openedPlaylistId = null
+                                },
+                                icon = { Icon(Icons.Default.Favorite, contentDescription = "Favorites") },
+                                label = { Text("Favorites") },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = SpotifyGreen,
+                                    selectedTextColor = SpotifyGreen,
+                                    indicatorColor = CardElevated,
+                                    unselectedIconColor = TextSecondary,
+                                    unselectedTextColor = TextSecondary
+                                )
+                            )
+                            NavigationBarItem(
+                                selected = selectedTab == 2,
+                                onClick = { selectedTab = 2 },
+                                icon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Playlists") },
+                                label = { Text("Playlists") },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = SpotifyGreen,
+                                    selectedTextColor = SpotifyGreen,
+                                    indicatorColor = CardElevated,
+                                    unselectedIconColor = TextSecondary,
+                                    unselectedTextColor = TextSecondary
+                                )
+                            )
+                        }
+                    }
+                }
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .background(AmoledBlack)
+                ) {
+                    if (selectedTab == 2 && openedPlaylistId == null) {
+                        // Playlists Overview
+                        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Your Playlists", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                Button(
+                                    onClick = { showCreatePlaylistDialog = true },
+                                    colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = AmoledBlack),
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("New Playlist", fontWeight = FontWeight.Bold)
+                                }
+                            }
+
+                            if (playlists.isEmpty()) {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text("No playlists yet. Tap 'New Playlist' to create one.", color = TextSecondary)
+                                }
+                            } else {
+                                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(playlists, key = { it.id }) { pl ->
+                                        Surface(
+                                            color = CardElevated,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { openedPlaylistId = pl.id }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(14.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(46.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(AmoledBlack),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null, tint = SpotifyGreen)
+                                                }
+                                                Spacer(modifier = Modifier.width(12.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(pl.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                                    Text("${pl.songUris.size} songs", color = TextSecondary, fontSize = 12.sp)
+                                                }
+                                                IconButton(onClick = {
+                                                    val updated = playlists.filterNot { it.id == pl.id }
+                                                    playlists = updated
+                                                    StorageHelper.savePlaylists(context, updated)
+                                                    showToast("Playlist deleted")
+                                                }) {
+                                                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = TextSecondary)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        val activePlaylist = playlists.find { it.id == openedPlaylistId }
+                        val baseSongs = when {
+                            selectedTab == 1 -> allSongs.filter { favorites.contains(it.uriString) }
+                            selectedTab == 2 && activePlaylist != null ->
+                                activePlaylist.songUris.mapNotNull { u -> allSongs.find { it.uriString == u } }
+                            else -> allSongs
+                        }
+
+                        val displayedSongs = remember(baseSongs, searchQuery, sortOption) {
+                            val filtered = if (searchQuery.isBlank()) baseSongs else {
+                                baseSongs.filter {
+                                    it.title.contains(searchQuery, ignoreCase = true) ||
+                                        it.artist.contains(searchQuery, ignoreCase = true) ||
+                                        it.album.contains(searchQuery, ignoreCase = true)
+                                }
+                            }
+                            when (sortOption) {
+                                SortOption.TITLE_ASC -> filtered.sortedBy { it.title.lowercase() }
+                                SortOption.TITLE_DESC -> filtered.sortedByDescending { it.title.lowercase() }
+                                SortOption.DURATION_DESC -> filtered.sortedByDescending { it.durationMs }
+                                SortOption.RECENT -> filtered.sortedByDescending { it.dateModified }
+                            }
+                        }
+
+                        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                            if (selectedTab == 2 && activePlaylist != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    IconButton(onClick = { openedPlaylistId = null }) {
+                                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                                    }
+                                    Text(activePlaylist.name, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+
+                            // Shuffle Play & Sort Header Row
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Button(
+                                    onClick = {
+                                        if (displayedSongs.isNotEmpty()) {
+                                            shuffleEnabled = true
+                                            playSongList(displayedSongs.shuffled(), 0)
+                                            showToast("Shuffle Play: On")
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = AmoledBlack),
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Shuffle Play (${displayedSongs.size})", fontWeight = FontWeight.Bold)
+                                }
+
                                 Box {
-                                    IconButton(onClick = { showSortMenu = true }) {
-                                        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort", tint = TextPrimary)
+                                    OutlinedButton(
+                                        onClick = { showSortMenu = true },
+                                        shape = RoundedCornerShape(50),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary)
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(sortOption.label, fontSize = 12.sp)
                                     }
                                     DropdownMenu(
                                         expanded = showSortMenu,
@@ -1708,274 +1872,123 @@ fun MusicPlayerApp() {
                                         }
                                     }
                                 }
-                                IconButton(onClick = { folderPicker.launch(null) }) {
-                                    Icon(Icons.Default.FolderOpen, contentDescription = "Change Folder", tint = SpotifyGreen)
-                                }
                             }
-                        )
-                    }
-                },
-                bottomBar = {
-                    Column(modifier = Modifier.background(AmoledBlack)) {
-                        // Persistent Mini-Player
-                        if (displaySong != null) {
-                            Surface(
-                                color = CardElevated,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    .clickable { showFullPlayer = true }
-                            ) {
-                                Column {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        AlbumArtBox(uriString = displaySong.uriString, sizeDp = 44)
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = displaySong.title,
-                                                color = TextPrimary,
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontSize = 14.sp,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = if (activeRemoteDevice != null) {
-                                                    "${activeRemoteDevice.deviceName} • ${displaySong.artist}"
-                                                } else {
-                                                    displaySong.artist
-                                                },
-                                                color = if (activeRemoteDevice != null) SpotifyGreen else TextSecondary,
-                                                fontSize = 12.sp,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        IconButton(onClick = {
-                                            if (!displaySong.uriString.startsWith("remote://")) {
-                                                val wasFav = favorites.contains(displaySong.uriString)
-                                                favorites = StorageHelper.toggleFavorite(context, displaySong.uriString)
-                                                showActionPopup(if (wasFav) "Removed from Favorites" else "Added to Favorites")
-                                            }
-                                        }) {
-                                            val isFav = favorites.contains(displaySong.uriString)
-                                            Icon(
-                                                imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                                contentDescription = "Favorite",
-                                                tint = if (isFav) SpotifyGreen else TextSecondary
-                                            )
-                                        }
-                                        IconButton(onClick = {
-                                            val target = lanSyncManager.activeTargetDevice
-                                            if (target != null) {
-                                                uiScope.launch {
-                                                    lanSyncManager.sendPacket(target, LanPacket(type = "CMD_PLAY_PAUSE"))
-                                                }
-                                            } else {
-                                                controller?.let { if (it.isPlaying) it.pause() else it.play() }
-                                            }
-                                        }) {
-                                            Icon(
-                                                imageVector = if (displayIsPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                                contentDescription = "Play Pause",
-                                                tint = TextPrimary,
-                                                modifier = Modifier.size(30.dp)
-                                            )
-                                        }
+
+                            if (isSyncingFolder && displayedSongs.isEmpty()) {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        CircularProgressIndicator(color = SpotifyGreen)
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        Text("Indexing your music folder...", color = TextSecondary, fontSize = 13.sp)
                                     }
-                                    val progress = if (displayDuration > 0L) {
-                                        (displayPosition.toFloat() / displayDuration).coerceIn(0f, 1f)
-                                    } else 0f
-                                    LinearProgressIndicator(
-                                        progress = { progress },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(2.dp),
-                                        color = SpotifyGreen,
-                                        trackColor = Color.DarkGray
-                                    )
                                 }
-                            }
-                        }
+                            } else if (displayedSongs.isEmpty()) {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text("No songs found.", color = TextSecondary)
+                                }
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(bottom = 16.dp)
+                                ) {
+                                    itemsIndexed(displayedSongs, key = { _, s -> s.uriString }) { idx, song ->
+                                        val isCurrent = song.uriString == displaySong?.uriString
+                                        var menuOpen by remember { mutableStateOf(false) }
 
-                        // Bottom Navigation Tabs
-                        NavigationBar(containerColor = AmoledBlack, tonalElevation = 0.dp) {
-                            NavigationBarItem(
-                                selected = selectedTab == 0,
-                                onClick = { selectedTab = 0; selectedPlaylistId = null },
-                                icon = { Icon(Icons.Default.MusicNote, contentDescription = "Songs") },
-                                label = { Text("Songs") },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = SpotifyGreen,
-                                    selectedTextColor = SpotifyGreen,
-                                    indicatorColor = CardElevated,
-                                    unselectedIconColor = TextSecondary,
-                                    unselectedTextColor = TextSecondary
-                                )
-                            )
-                            NavigationBarItem(
-                                selected = selectedTab == 1,
-                                onClick = { selectedTab = 1 },
-                                icon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Playlists") },
-                                label = { Text("Playlists") },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = SpotifyGreen,
-                                    selectedTextColor = SpotifyGreen,
-                                    indicatorColor = CardElevated,
-                                    unselectedIconColor = TextSecondary,
-                                    unselectedTextColor = TextSecondary
-                                )
-                            )
-                            NavigationBarItem(
-                                selected = selectedTab == 2,
-                                onClick = { selectedTab = 2; selectedPlaylistId = null },
-                                icon = { Icon(Icons.Default.Favorite, contentDescription = "Favorites") },
-                                label = { Text("Favorites") },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = SpotifyGreen,
-                                    selectedTextColor = SpotifyGreen,
-                                    indicatorColor = CardElevated,
-                                    unselectedIconColor = TextSecondary,
-                                    unselectedTextColor = TextSecondary
-                                )
-                            )
-                        }
-                    }
-                }
-            ) { innerPadding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .background(AmoledBlack)
-                ) {
-                    if (isLoadingSongs) {
-                        CircularProgressIndicator(
-                            color = SpotifyGreen,
-                            modifier = Modifier.align(Alignment.Center)
-                        )
-                    } else {
-                        when (selectedTab) {
-                            0 -> SongListView(
-                                songs = sortedAndFilteredSongs,
-                                currentUri = displaySong?.uriString,
-                                favorites = favorites,
-                                onSongClick = { index -> playQueue(sortedAndFilteredSongs, index) },
-                                onShufflePlay = {
-                                    if (sortedAndFilteredSongs.isNotEmpty()) {
-                                        controller?.shuffleModeEnabled = true
-                                        playQueue(sortedAndFilteredSongs.shuffled(), 0)
-                                        showActionPopup("Shuffle: On")
-                                    }
-                                },
-                                onToggleFavorite = { uri ->
-                                    val wasFav = favorites.contains(uri)
-                                    favorites = StorageHelper.toggleFavorite(context, uri)
-                                    showActionPopup(if (wasFav) "Removed from Favorites" else "Added to Favorites")
-                                },
-                                onPlayNext = { song -> playNextInQueue(song) },
-                                onAddToQueue = { song -> addToEndOfQueue(song) },
-                                onAddToPlaylist = { song -> songForPlaylistDialog = song }
-                            )
-
-                            1 -> {
-                                val activePlaylist = playlists.find { it.id == selectedPlaylistId }
-                                if (activePlaylist != null) {
-                                    val playlistSongs = activePlaylist.songUris.mapNotNull { uri ->
-                                        allSongs.find { it.uriString == uri }
-                                    }
-                                    Column(modifier = Modifier.fillMaxSize()) {
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (isCurrent) CardElevated else Color.Transparent)
+                                                .clickable { playSongList(displayedSongs, idx) }
+                                                .padding(horizontal = 8.dp, vertical = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            IconButton(onClick = { selectedPlaylistId = null }) {
-                                                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                                            AndroidAlbumArt(uriString = song.uriString, sizeDp = 48)
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = song.title,
+                                                    color = if (isCurrent) SpotifyGreen else TextPrimary,
+                                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                                    fontSize = 15.sp,
+                                                    maxLines = 1,
+                                                    modifier = if (isCurrent) Modifier.basicMarquee() else Modifier,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "${song.artist} • ${formatDuration(song.durationMs)}",
+                                                    color = TextSecondary,
+                                                    fontSize = 12.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
                                             }
-                                            Text(
-                                                text = activePlaylist.name,
-                                                color = TextPrimary,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 18.sp,
-                                                modifier = Modifier.weight(1f)
-                                            )
                                             IconButton(onClick = {
-                                                val updated = playlists.filterNot { it.id == activePlaylist.id }
-                                                playlists = updated
-                                                StorageHelper.savePlaylists(context, updated)
-                                                selectedPlaylistId = null
-                                                showActionPopup("Playlist deleted")
+                                                val wasFav = favorites.contains(song.uriString)
+                                                favorites = StorageHelper.toggleFavorite(context, song.uriString)
+                                                showToast(if (wasFav) "Removed from Favorites" else "Added to Favorites")
                                             }) {
-                                                Icon(Icons.Default.Delete, contentDescription = "Delete Playlist", tint = TextSecondary)
+                                                val isFav = favorites.contains(song.uriString)
+                                                Icon(
+                                                    imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                                    contentDescription = "Favorite",
+                                                    tint = if (isFav) SpotifyGreen else TextSecondary,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                            Box {
+                                                IconButton(onClick = { menuOpen = true }) {
+                                                    Icon(Icons.Default.MoreVert, contentDescription = "More", tint = TextSecondary)
+                                                }
+                                                DropdownMenu(
+                                                    expanded = menuOpen,
+                                                    onDismissRequest = { menuOpen = false },
+                                                    modifier = Modifier.background(CardElevated)
+                                                ) {
+                                                    DropdownMenuItem(
+                                                        leadingIcon = { Icon(Icons.Default.QueuePlayNext, contentDescription = null, tint = SpotifyGreen) },
+                                                        text = { Text("Play Next", color = TextPrimary) },
+                                                        onClick = {
+                                                            menuOpen = false
+                                                            val ctrl = mediaController
+                                                            if (ctrl == null || playbackQueue.isEmpty()) {
+                                                                playSongListLocal(listOf(song), 0)
+                                                            } else {
+                                                                val insertIdx = (currentQueueIndex + 1).coerceAtMost(playbackQueue.size)
+                                                                playbackQueue.add(insertIdx, song)
+                                                                ctrl.addMediaItem(insertIdx, song.toMediaItem())
+                                                            }
+                                                            showToast("Playing Next: ${song.title}")
+                                                        }
+                                                    )
+                                                    DropdownMenuItem(
+                                                        leadingIcon = { Icon(Icons.Default.AddToQueue, contentDescription = null, tint = TextPrimary) },
+                                                        text = { Text("Add to Queue", color = TextPrimary) },
+                                                        onClick = {
+                                                            menuOpen = false
+                                                            val ctrl = mediaController
+                                                            if (ctrl == null || playbackQueue.isEmpty()) {
+                                                                playSongListLocal(listOf(song), 0)
+                                                            } else {
+                                                                playbackQueue.add(song)
+                                                                ctrl.addMediaItem(song.toMediaItem())
+                                                            }
+                                                            showToast("Added to Queue")
+                                                        }
+                                                    )
+                                                    DropdownMenuItem(
+                                                        leadingIcon = { Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = TextPrimary) },
+                                                        text = { Text("Add to Playlist", color = TextPrimary) },
+                                                        onClick = {
+                                                            menuOpen = false
+                                                            songForPlaylistDialog = song
+                                                        }
+                                                    )
+                                                }
                                             }
                                         }
-                                        SongListView(
-                                            songs = playlistSongs,
-                                            currentUri = displaySong?.uriString,
-                                            favorites = favorites,
-                                            onSongClick = { idx -> playQueue(playlistSongs, idx) },
-                                            onShufflePlay = {
-                                                if (playlistSongs.isNotEmpty()) {
-                                                    playQueue(playlistSongs.shuffled(), 0)
-                                                    showActionPopup("Shuffle: On")
-                                                }
-                                            },
-                                            onToggleFavorite = { uri ->
-                                                val wasFav = favorites.contains(uri)
-                                                favorites = StorageHelper.toggleFavorite(context, uri)
-                                                showActionPopup(if (wasFav) "Removed from Favorites" else "Added to Favorites")
-                                            },
-                                            onPlayNext = { song -> playNextInQueue(song) },
-                                            onAddToQueue = { song -> addToEndOfQueue(song) },
-                                            onAddToPlaylist = { song -> songForPlaylistDialog = song }
-                                        )
                                     }
-                                } else {
-                                    PlaylistsTabView(
-                                        playlists = playlists,
-                                        onCreateClick = { showCreatePlaylistDialog = true },
-                                        onOpenPlaylist = { selectedPlaylistId = it.id }
-                                    )
-                                }
-                            }
-
-                            2 -> {
-                                val favSongs = sortedAndFilteredSongs.filter { favorites.contains(it.uriString) }
-                                if (favSongs.isEmpty()) {
-                                    Text(
-                                        text = "No favorites yet. Tap the heart icon on any song.",
-                                        color = TextSecondary,
-                                        modifier = Modifier
-                                            .align(Alignment.Center)
-                                            .padding(24.dp)
-                                    )
-                                } else {
-                                    SongListView(
-                                        songs = favSongs,
-                                        currentUri = displaySong?.uriString,
-                                        favorites = favorites,
-                                        onSongClick = { idx -> playQueue(favSongs, idx) },
-                                        onShufflePlay = {
-                                            playQueue(favSongs.shuffled(), 0)
-                                            showActionPopup("Shuffle: On")
-                                        },
-                                        onToggleFavorite = { uri ->
-                                            val wasFav = favorites.contains(uri)
-                                            favorites = StorageHelper.toggleFavorite(context, uri)
-                                            showActionPopup(if (wasFav) "Removed from Favorites" else "Added to Favorites")
-                                        },
-                                        onPlayNext = { song -> playNextInQueue(song) },
-                                        onAddToQueue = { song -> addToEndOfQueue(song) },
-                                        onAddToPlaylist = { song -> songForPlaylistDialog = song }
-                                    )
                                 }
                             }
                         }
@@ -1984,226 +1997,269 @@ fun MusicPlayerApp() {
             }
         }
 
-        // Solid Edge-to-Edge Full-Screen Now Playing Overlay
+        // Full-Screen Bright Vibrant Spotify-Style Expanded Now-Playing View with Scrollable Credits
         AnimatedVisibility(
-            visible = showFullPlayer && displaySong != null,
-            enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(260)),
-            exit = slideOutVertically(targetOffsetY = { it }, animationSpec = tween(240))
+            visible = isPlayerExpanded && displaySong != null,
+            enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(320)) + fadeIn(tween(220)),
+            exit = slideOutVertically(targetOffsetY = { it }, animationSpec = tween(280)) + fadeOut(tween(180))
         ) {
-            BackHandler(enabled = showFullPlayer) {
-                showFullPlayer = false
-            }
-            if (displaySong != null) {
-                FullNowPlayingScreen(
-                    song = displaySong,
+            displaySong?.let { activeSong ->
+                ExpandedSpotifyPlayerScreen(
+                    song = activeSong,
                     isPlaying = displayIsPlaying,
+                    positionMs = displayPosition,
+                    durationMs = displayDuration,
                     shuffleEnabled = shuffleEnabled,
                     repeatMode = repeatMode,
-                    currentPosition = displayPosition,
-                    totalDuration = displayDuration,
-                    isFavorite = favorites.contains(displaySong.uriString),
-                    sleepRemainingSec = sleepRemainingSec,
-                    sleepAfterSong = sleepAfterSong,
-                    queueCount = queueItems.size,
+                    isFavorite = favorites.contains(activeSong.uriString),
+                    primaryColor = animatedVibrantPrimary,
+                    secondaryColor = animatedVibrantSecondary,
                     activeDeviceName = activeRemoteDevice?.deviceName,
-                    hasDiscoveredPeers = lanSyncManager.discoveredDevices.isNotEmpty(),
-                    onCollapse = { showFullPlayer = false },
-                    onSeek = { pos ->
-                        val target = lanSyncManager.activeTargetDevice
-                        if (target != null) {
-                            uiScope.launch {
-                                lanSyncManager.sendPacket(target, LanPacket(type = "CMD_SEEK", positionMs = pos))
-                            }
-                        } else {
-                            controller?.seekTo(pos)
-                        }
-                    },
-                    onPlayPause = {
-                        val target = lanSyncManager.activeTargetDevice
-                        if (target != null) {
-                            uiScope.launch {
-                                lanSyncManager.sendPacket(target, LanPacket(type = "CMD_PLAY_PAUSE"))
-                            }
-                        } else {
-                            controller?.let { if (it.isPlaying) it.pause() else it.play() }
-                        }
-                    },
-                    onNext = {
-                        val target = lanSyncManager.activeTargetDevice
-                        if (target != null) {
-                            uiScope.launch {
-                                lanSyncManager.sendPacket(target, LanPacket(type = "CMD_NEXT"))
-                            }
-                        } else {
-                            controller?.seekToNextMediaItem()
-                        }
-                    },
-                    onPrevious = {
-                        val target = lanSyncManager.activeTargetDevice
-                        if (target != null) {
-                            uiScope.launch {
-                                lanSyncManager.sendPacket(target, LanPacket(type = "CMD_PREV"))
-                            }
-                        } else {
-                            controller?.seekToPreviousMediaItem()
+                    hasSleepTimer = sleepRemainingSec > 0 || sleepAfterSong,
+                    onCollapse = { isPlayerExpanded = false },
+                    onToggleFavorite = {
+                        if (!activeSong.uriString.startsWith("remote://")) {
+                            val wasFav = favorites.contains(activeSong.uriString)
+                            favorites = StorageHelper.toggleFavorite(context, activeSong.uriString)
+                            showToast(if (wasFav) "Removed from Favorites" else "Added to Favorites")
                         }
                     },
                     onToggleShuffle = {
-                        controller?.let {
-                            val nextState = !it.shuffleModeEnabled
-                            it.shuffleModeEnabled = nextState
-                            showActionPopup(if (nextState) "Shuffle: On" else "Shuffle: Off")
+                        shuffleEnabled = !shuffleEnabled
+                        mediaController?.shuffleModeEnabled = shuffleEnabled
+                        showToast(if (shuffleEnabled) "Shuffle: On" else "Shuffle: Off")
+                    },
+                    onSkipPrevious = {
+                        val target = lanSyncManager.activeTargetDevice
+                        if (target != null) {
+                            uiScope.launch { lanSyncManager.sendPacket(target, LanPacket(type = "CMD_PREV")) }
+                        } else {
+                            mediaController?.seekToPrevious()
+                        }
+                    },
+                    onTogglePlayPause = {
+                        val target = lanSyncManager.activeTargetDevice
+                        if (target != null) {
+                            uiScope.launch { lanSyncManager.sendPacket(target, LanPacket(type = "CMD_PLAY_PAUSE")) }
+                        } else {
+                            mediaController?.let { if (it.isPlaying) it.pause() else it.play() }
+                        }
+                    },
+                    onSkipNext = {
+                        val target = lanSyncManager.activeTargetDevice
+                        if (target != null) {
+                            uiScope.launch { lanSyncManager.sendPacket(target, LanPacket(type = "CMD_NEXT")) }
+                        } else {
+                            mediaController?.seekToNext()
                         }
                     },
                     onCycleRepeat = {
-                        controller?.let { mc ->
-                            val nextMode = when (mc.repeatMode) {
-                                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                                else -> Player.REPEAT_MODE_OFF
-                            }
-                            mc.repeatMode = nextMode
-                            val label = when (nextMode) {
-                                Player.REPEAT_MODE_ONE -> "Repeat: Current Song"
-                                Player.REPEAT_MODE_ALL -> "Repeat: All Songs"
-                                else -> "Repeat: Off"
-                            }
-                            showActionPopup(label)
+                        val nextMode = when (repeatMode) {
+                            PlaybackRepeatMode.OFF -> PlaybackRepeatMode.ALL
+                            PlaybackRepeatMode.ALL -> PlaybackRepeatMode.ONE
+                            else -> PlaybackRepeatMode.OFF
                         }
+                        repeatMode = nextMode
+                        mediaController?.repeatMode = when (nextMode) {
+                            PlaybackRepeatMode.ONE -> Player.REPEAT_MODE_ONE
+                            PlaybackRepeatMode.ALL -> Player.REPEAT_MODE_ALL
+                            else -> Player.REPEAT_MODE_OFF
+                        }
+                        val msg = when (nextMode) {
+                            PlaybackRepeatMode.ONE -> "Repeat: Current Song"
+                            PlaybackRepeatMode.ALL -> "Repeat: All Songs"
+                            else -> "Repeat: Off"
+                        }
+                        showToast(msg)
                     },
-                    onToggleFavorite = {
-                        if (!displaySong.uriString.startsWith("remote://")) {
-                            val wasFav = favorites.contains(displaySong.uriString)
-                            favorites = StorageHelper.toggleFavorite(context, displaySong.uriString)
-                            showActionPopup(if (wasFav) "Removed from Favorites" else "Added to Favorites")
+                    onSeekTo = { newPos ->
+                        val target = lanSyncManager.activeTargetDevice
+                        if (target != null) {
+                            uiScope.launch { lanSyncManager.sendPacket(target, LanPacket(type = "CMD_SEEK", positionMs = newPos)) }
+                        } else {
+                            mediaController?.seekTo(newPos)
                         }
                     },
                     onOpenDevices = { showDevicesSheet = true },
-                    onOpenQueue = { showQueueSheet = true },
                     onOpenSleepTimer = { showSleepDialog = true },
-                    onOpenEqualizer = { showEqualizerSheet = true }
+                    onOpenQueue = { showQueueSheet = true }
                 )
-            }
-        }
-
-        // Connect to a Device Sheet (Spotify Connect Style)
-        if (showDevicesSheet) {
-            ModalBottomSheet(
-                onDismissRequest = { showDevicesSheet = false },
-                containerColor = SurfaceDark,
-                dragHandle = { BottomSheetDefaults.DragHandle(color = TextSecondary) }
-            ) {
-                ConnectDevicesSheet(
-                    localDeviceName = lanSyncManager.localDeviceName,
-                    discoveredDevices = lanSyncManager.discoveredDevices,
-                    activeDeviceId = activeRemoteDevice?.deviceId,
-                    onSelectThisPhone = { switchPlaybackDevice(null) },
-                    onSelectRemoteDevice = { peer -> switchPlaybackDevice(peer) },
-                    onSyncNow = {
-                        uiScope.launch {
-                            val syncPacket = buildPortableLibraryPacket("SYNC_LIBRARY")
-                            var syncedCount = 0
-                            for (peer in lanSyncManager.discoveredDevices.toList()) {
-                                val reply = lanSyncManager.sendPacket(peer, syncPacket)
-                                if (reply != null) {
-                                    mergeIncomingLibrary(reply)
-                                    syncedCount++
-                                }
-                            }
-                            showDevicesSheet = false
-                            showActionPopup(
-                                if (syncedCount > 0) "Playlists & Favorites synced" else "No active devices found"
-                            )
-                        }
-                    }
-                )
-            }
-        }
-
-        // Queue Sheet
-        if (showQueueSheet) {
-            ModalBottomSheet(
-                onDismissRequest = { showQueueSheet = false },
-                containerColor = SurfaceDark,
-                dragHandle = { BottomSheetDefaults.DragHandle(color = TextSecondary) }
-            ) {
-                QueueSheetContent(
-                    queue = queueItems,
-                    currentIndex = currentQueueIndex,
-                    onSelectTrack = { idx ->
-                        controller?.seekToDefaultPosition(idx)
-                        controller?.play()
-                    },
-                    onMoveUp = { idx ->
-                        if (idx > 0) {
-                            controller?.moveMediaItem(idx, idx - 1)
-                            controller?.let { syncQueueFromController(it, allSongs) }
-                        }
-                    },
-                    onMoveDown = { idx ->
-                        if (idx < queueItems.lastIndex) {
-                            controller?.moveMediaItem(idx, idx + 1)
-                            controller?.let { syncQueueFromController(it, allSongs) }
-                        }
-                    },
-                    onRemoveTrack = { idx ->
-                        if (queueItems.size > 1) {
-                            controller?.removeMediaItem(idx)
-                            controller?.let { syncQueueFromController(it, allSongs) }
-                            showActionPopup("Removed from queue")
-                        }
-                    }
-                )
-            }
-        }
-
-        // Built-in 5-Band Equalizer Sheet
-        if (showEqualizerSheet) {
-            ModalBottomSheet(
-                onDismissRequest = { showEqualizerSheet = false },
-                containerColor = SurfaceDark,
-                dragHandle = { BottomSheetDefaults.DragHandle(color = TextSecondary) }
-            ) {
-                BuiltInEqualizerSheet()
             }
         }
 
         // Floating Action Confirmation Pill
         AnimatedVisibility(
-            visible = popupMessage != null,
-            enter = fadeIn(tween(150)) + slideInVertically(initialOffsetY = { it / 2 }),
+            visible = toastMessage != null,
+            enter = fadeIn(tween(150)),
             exit = fadeOut(tween(200)),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 148.dp)
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 148.dp)
         ) {
-            popupMessage?.let { msg ->
-                Surface(
-                    color = Color(0xFF282828),
-                    shape = RoundedCornerShape(50),
-                    shadowElevation = 8.dp
-                ) {
+            toastMessage?.let { msg ->
+                Surface(color = Color(0xFF282828), shape = RoundedCornerShape(50), shadowElevation = 8.dp) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(SpotifyGreen)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = msg,
-                            color = TextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(SpotifyGreen))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(msg, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
+            }
+        }
+    }
+
+    // Queue Modal Bottom Sheet
+    if (showQueueSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showQueueSheet = false },
+            containerColor = SurfaceDark
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text("Playing Queue (${playbackQueue.size})", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(12.dp))
+                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                    itemsIndexed(playbackQueue) { idx, song ->
+                        val isCurrent = idx == currentQueueIndex
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isCurrent) CardElevated else Color.Transparent)
+                                .clickable {
+                                    mediaController?.seekTo(idx, 0L)
+                                    mediaController?.play()
+                                }
+                                .padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AndroidAlbumArt(uriString = song.uriString, sizeDp = 42)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = song.title,
+                                    color = if (isCurrent) SpotifyGreen else TextPrimary,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(song.artist, color = TextSecondary, fontSize = 12.sp, maxLines = 1)
+                            }
+                            if (idx > 0) {
+                                IconButton(onClick = {
+                                    val item = playbackQueue.removeAt(idx)
+                                    playbackQueue.add(idx - 1, item)
+                                    mediaController?.moveMediaItem(idx, idx - 1)
+                                    currentQueueIndex = mediaController?.currentMediaItemIndex ?: currentQueueIndex
+                                }) {
+                                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Up", tint = TextSecondary)
+                                }
+                            }
+                            if (idx < playbackQueue.lastIndex) {
+                                IconButton(onClick = {
+                                    val item = playbackQueue.removeAt(idx)
+                                    playbackQueue.add(idx + 1, item)
+                                    mediaController?.moveMediaItem(idx, idx + 1)
+                                    currentQueueIndex = mediaController?.currentMediaItemIndex ?: currentQueueIndex
+                                }) {
+                                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Down", tint = TextSecondary)
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+        }
+    }
+
+    // Connect to a Device Bottom Sheet
+    if (showDevicesSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showDevicesSheet = false },
+            containerColor = SurfaceDark
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+                Text("Connect to a Device", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Switch playback or sync playlists with Windows PC on Wi-Fi", color = TextSecondary, fontSize = 13.sp)
+                Spacer(modifier = Modifier.height(16.dp))
+
+                val isLocal = activeRemoteDevice == null
+                Surface(
+                    color = if (isLocal) CardElevated else Color.Transparent,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        switchPlaybackDevice(null)
+                        showDevicesSheet = false
+                    }
+                ) {
+                    Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Smartphone, contentDescription = null, tint = if (isLocal) SpotifyGreen else TextPrimary)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("This Phone", color = if (isLocal) SpotifyGreen else TextPrimary, fontWeight = FontWeight.Bold)
+                            Text(if (isLocal) "Active playback" else "Tap to switch here", color = TextSecondary, fontSize = 12.sp)
+                        }
+                        if (isLocal) Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = SpotifyGreen)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                if (lanSyncManager.discoveredDevices.isEmpty()) {
+                    Text(
+                        text = "Open Music Player on your Windows PC on the same home Wi-Fi to connect automatically.",
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(vertical = 14.dp)
+                    )
+                } else {
+                    lanSyncManager.discoveredDevices.forEach { peer ->
+                        val isSelected = activeRemoteDevice?.deviceId == peer.deviceId
+                        Surface(
+                            color = if (isSelected) CardElevated else Color.Transparent,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .clickable {
+                                    switchPlaybackDevice(peer)
+                                    showDevicesSheet = false
+                                }
+                        ) {
+                            Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Computer, contentDescription = null, tint = if (isSelected) SpotifyGreen else TextPrimary)
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(peer.deviceName, color = if (isSelected) SpotifyGreen else TextPrimary, fontWeight = FontWeight.Bold)
+                                    Text(if (isSelected) "Playing on PC" else "Tap to hand off playback", color = TextSecondary, fontSize = 12.sp)
+                                }
+                                if (isSelected) Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = SpotifyGreen)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = {
+                            uiScope.launch {
+                                val packet = buildPortableLibraryPacket("SYNC_LIBRARY")
+                                for (peer in lanSyncManager.discoveredDevices.toList()) {
+                                    val reply = lanSyncManager.sendPacket(peer, packet)
+                                    if (reply != null) mergeIncomingLibrary(reply)
+                                }
+                                showToast("Playlists & Favorites synced")
+                            }
+                        },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Sync, contentDescription = null, tint = SpotifyGreen)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Sync Playlists & Favorites Now", color = SpotifyGreen)
+                    }
+                }
+                Spacer(modifier = Modifier.height(28.dp))
             }
         }
     }
@@ -2216,41 +2272,31 @@ fun MusicPlayerApp() {
             title = { Text("Sleep Timer", color = TextPrimary) },
             text = {
                 Column {
-                    val options = listOf(15, 30, 45, 60)
-                    options.forEach { mins ->
-                        TextButton(
-                            onClick = {
-                                sleepAfterSong = false
-                                sleepRemainingSec = mins * 60
-                                showSleepDialog = false
-                                showActionPopup("Sleep Timer: $mins min")
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                    listOf(15, 30, 45, 60).forEach { mins ->
+                        TextButton(onClick = {
+                            sleepAfterSong = false
+                            sleepRemainingSec = mins * 60
+                            showSleepDialog = false
+                            showToast("Sleep Timer: $mins min")
+                        }, modifier = Modifier.fillMaxWidth()) {
                             Text("$mins minutes", color = TextPrimary)
                         }
                     }
-                    TextButton(
-                        onClick = {
-                            sleepRemainingSec = 0
-                            sleepAfterSong = true
-                            showSleepDialog = false
-                            showActionPopup("Sleep Timer: End of track")
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    TextButton(onClick = {
+                        sleepRemainingSec = 0
+                        sleepAfterSong = true
+                        showSleepDialog = false
+                        showToast("Sleep Timer: End of track")
+                    }, modifier = Modifier.fillMaxWidth()) {
                         Text("End of current track", color = SpotifyGreen)
                     }
                     if (sleepRemainingSec > 0 || sleepAfterSong) {
-                        TextButton(
-                            onClick = {
-                                sleepRemainingSec = 0
-                                sleepAfterSong = false
-                                showSleepDialog = false
-                                showActionPopup("Sleep Timer: Off")
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        TextButton(onClick = {
+                            sleepRemainingSec = 0
+                            sleepAfterSong = false
+                            showSleepDialog = false
+                            showToast("Sleep Timer: Off")
+                        }, modifier = Modifier.fillMaxWidth()) {
                             Text("Turn off timer", color = Color.Red)
                         }
                     }
@@ -2272,7 +2318,8 @@ fun MusicPlayerApp() {
                     value = newName,
                     onValueChange = { newName = it },
                     placeholder = { Text("Playlist name", color = TextSecondary) },
-                    singleLine = true
+                    singleLine = true,
+                    shape = RoundedCornerShape(50)
                 )
             },
             confirmButton = {
@@ -2282,7 +2329,7 @@ fun MusicPlayerApp() {
                         playlists = updated
                         StorageHelper.savePlaylists(context, updated)
                         showCreatePlaylistDialog = false
-                        showActionPopup("Created '${newName.trim()}'")
+                        showToast("Created '${newName.trim()}'")
                     }
                 }) {
                     Text("Create", color = SpotifyGreen, fontWeight = FontWeight.Bold)
@@ -2303,20 +2350,17 @@ fun MusicPlayerApp() {
                 } else {
                     Column {
                         playlists.forEach { pl ->
-                            TextButton(
-                                onClick = {
-                                    val updated = playlists.map {
-                                        if (it.id == pl.id && !it.songUris.contains(targetSong.uriString)) {
-                                            it.copy(songUris = it.songUris + targetSong.uriString)
-                                        } else it
-                                    }
-                                    playlists = updated
-                                    StorageHelper.savePlaylists(context, updated)
-                                    songForPlaylistDialog = null
-                                    showActionPopup("Added to ${pl.name}")
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
+                            TextButton(onClick = {
+                                val updated = playlists.map {
+                                    if (it.id == pl.id && !it.songUris.contains(targetSong.uriString)) {
+                                        it.copy(songUris = it.songUris + targetSong.uriString)
+                                    } else it
+                                }
+                                playlists = updated
+                                StorageHelper.savePlaylists(context, updated)
+                                songForPlaylistDialog = null
+                                showToast("Added to ${pl.name}")
+                            }, modifier = Modifier.fillMaxWidth()) {
                                 Text(pl.name, color = TextPrimary)
                             }
                         }
@@ -2333,456 +2377,221 @@ fun MusicPlayerApp() {
 }
 
 @Composable
-fun ConnectDevicesSheet(
-    localDeviceName: String,
-    discoveredDevices: List<LanDevice>,
-    activeDeviceId: String?,
-    onSelectThisPhone: () -> Unit,
-    onSelectRemoteDevice: (LanDevice) -> Unit,
-    onSyncNow: () -> Unit
+fun RoundedPillSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit
 ) {
-    Column(
+    var isFocused by remember { mutableStateOf(false) }
+
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        placeholder = {
+            Text(
+                text = "Search songs, artists, or albums...",
+                color = TextSecondary,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(50),
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = "Search",
+                tint = if (isFocused) SpotifyGreen else TextSecondary
+            )
+        },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(Icons.Default.Close, contentDescription = "Clear Search", tint = TextSecondary)
+                }
+            }
+        },
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column {
-                Text("Connect to a Device", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Control playback or hand off over Wi-Fi", color = TextSecondary, fontSize = 12.sp)
-            }
-            if (discoveredDevices.isNotEmpty()) {
-                TextButton(onClick = onSyncNow) {
-                    Icon(Icons.Default.Sync, contentDescription = null, tint = SpotifyGreen, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Sync Lists", color = SpotifyGreen, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // This Phone option
-        val isPhoneActive = activeDeviceId == null
-        Surface(
-            color = if (isPhoneActive) CardElevated else Color.Transparent,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onSelectThisPhone() }
-        ) {
-            Row(
-                modifier = Modifier.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Smartphone,
-                    contentDescription = null,
-                    tint = if (isPhoneActive) SpotifyGreen else TextPrimary,
-                    modifier = Modifier.size(28.dp)
-                )
-                Spacer(modifier = Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "This Phone ($localDeviceName)",
-                        color = if (isPhoneActive) SpotifyGreen else TextPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
-                    )
-                    Text(
-                        text = if (isPhoneActive) "Active playback device" else "Tap to switch playback here",
-                        color = TextSecondary,
-                        fontSize = 12.sp
-                    )
-                }
-                if (isPhoneActive) {
-                    Icon(Icons.Default.VolumeUp, contentDescription = null, tint = SpotifyGreen)
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        if (discoveredDevices.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "Open the Windows Music Player app on the same Wi-Fi to connect automatically.",
-                    color = TextSecondary,
-                    fontSize = 13.sp
-                )
-            }
-        } else {
-            discoveredDevices.forEach { peer ->
-                val isSelected = activeDeviceId == peer.deviceId
-                Surface(
-                    color = if (isSelected) CardElevated else Color.Transparent,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .clickable { onSelectRemoteDevice(peer) }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Computer,
-                            contentDescription = null,
-                            tint = if (isSelected) SpotifyGreen else TextPrimary,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = peer.deviceName,
-                                color = if (isSelected) SpotifyGreen else TextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
-                            )
-                            Text(
-                                text = if (isSelected) "Playing on Windows PC" else "Tap to hand off playback",
-                                color = TextSecondary,
-                                fontSize = 12.sp
-                            )
-                        }
-                        if (isSelected) {
-                            Icon(Icons.Default.VolumeUp, contentDescription = null, tint = SpotifyGreen)
-                        }
-                    }
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(24.dp))
-    }
+            .onFocusChanged { isFocused = it.isFocused },
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = SearchPillBg,
+            unfocusedContainerColor = SearchPillBg,
+            focusedBorderColor = SpotifyGreen,
+            unfocusedBorderColor = Color(0xFF2A2A2A),
+            focusedTextColor = TextPrimary,
+            unfocusedTextColor = TextPrimary,
+            cursorColor = SpotifyGreen
+        )
+    )
 }
 
 @Composable
-fun SongListView(
-    songs: List<Song>,
-    currentUri: String?,
-    favorites: Set<String>,
-    onSongClick: (Int) -> Unit,
-    onShufflePlay: () -> Unit,
-    onToggleFavorite: (String) -> Unit,
-    onPlayNext: (Song) -> Unit,
-    onAddToQueue: (Song) -> Unit,
-    onAddToPlaylist: (Song) -> Unit
+fun ColorfulMiniPlayerBar(
+    song: Song,
+    isPlaying: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+    primaryColor: Color,
+    secondaryColor: Color,
+    remoteDeviceName: String?,
+    onExpand: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipNext: () -> Unit
 ) {
-    if (songs.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("No audio files found directly in this folder.", color = TextSecondary)
-        }
-        return
-    }
+    val progressFraction = if (durationMs > 0L) {
+        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0f
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 16.dp)
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = Color.Transparent,
+        shadowElevation = 6.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .clickable { onExpand() }
     ) {
-        item {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            primaryColor.copy(alpha = 0.88f),
+                            secondaryColor.copy(alpha = 0.94f)
+                        )
+                    )
+                )
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.End
-            ) {
-                Button(
-                    onClick = onShufflePlay,
-                    colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = AmoledBlack),
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Shuffle Play", fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-        itemsIndexed(songs, key = { _, song -> song.uriString }) { index, song ->
-            val isActive = song.uriString == currentUri
-            var menuExpanded by remember { mutableStateOf(false) }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSongClick(index) }
-                    .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AlbumArtBox(uriString = song.uriString, sizeDp = 50)
+                AndroidAlbumArt(uriString = song.uriString, sizeDp = 44)
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = song.title,
-                        color = if (isActive) SpotifyGreen else TextPrimary,
-                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                        fontSize = 15.sp,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        modifier = Modifier.basicMarquee()
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "${song.artist} • ${formatDuration(song.durationMs)}",
-                        color = TextSecondary,
+                        text = if (remoteDeviceName != null) "$remoteDeviceName • ${song.artist}" else "${song.artist} • ${song.album}",
+                        color = TextPrimary.copy(alpha = 0.85f),
                         fontSize = 12.sp,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        modifier = Modifier.basicMarquee()
                     )
                 }
-                IconButton(onClick = { onToggleFavorite(song.uriString) }) {
-                    val isFav = favorites.contains(song.uriString)
+                IconButton(onClick = onTogglePlayPause) {
                     Icon(
-                        imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = "Favorite",
-                        tint = if (isFav) SpotifyGreen else TextSecondary,
-                        modifier = Modifier.size(20.dp)
+                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = "Play Pause",
+                        tint = TextPrimary,
+                        modifier = Modifier.size(30.dp)
                     )
                 }
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = "More Options",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        modifier = Modifier.background(CardElevated)
-                    ) {
-                        DropdownMenuItem(
-                            leadingIcon = {
-                                Icon(Icons.Default.QueuePlayNext, contentDescription = null, tint = SpotifyGreen)
-                            },
-                            text = { Text("Play Next", color = TextPrimary) },
-                            onClick = {
-                                menuExpanded = false
-                                onPlayNext(song)
-                            }
-                        )
-                        DropdownMenuItem(
-                            leadingIcon = {
-                                Icon(Icons.Default.AddToQueue, contentDescription = null, tint = TextPrimary)
-                            },
-                            text = { Text("Add to Queue", color = TextPrimary) },
-                            onClick = {
-                                menuExpanded = false
-                                onAddToQueue(song)
-                            }
-                        )
-                        DropdownMenuItem(
-                            leadingIcon = {
-                                Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = TextPrimary)
-                            },
-                            text = { Text("Add to Playlist", color = TextPrimary) },
-                            onClick = {
-                                menuExpanded = false
-                                onAddToPlaylist(song)
-                            }
-                        )
-                    }
+                IconButton(onClick = onSkipNext) {
+                    Icon(
+                        imageVector = Icons.Default.SkipNext,
+                        contentDescription = "Next",
+                        tint = TextPrimary,
+                        modifier = Modifier.size(28.dp)
+                    )
                 }
             }
-        }
-    }
-}
 
-@Composable
-fun PlaylistsTabView(
-    playlists: List<UserPlaylist>,
-    onCreateClick: () -> Unit,
-    onOpenPlaylist: (UserPlaylist) -> Unit
-) {
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-    ) {
-        item {
-            Button(
-                onClick = onCreateClick,
-                colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = AmoledBlack),
-                shape = RoundedCornerShape(50),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Create New Playlist", fontWeight = FontWeight.Bold)
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-        }
-
-        items(playlists, key = { it.id }) { pl ->
-            Surface(
-                color = CardElevated,
-                shape = RoundedCornerShape(12.dp),
+            // Crisp progress bar along bottom edge of colorful mini-player
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 6.dp)
-                    .clickable { onOpenPlaylist(pl) }
+                    .height(2.5.dp)
+                    .background(Color.White.copy(alpha = 0.25f))
             ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.QueueMusic,
-                        contentDescription = null,
-                        tint = SpotifyGreen,
-                        modifier = Modifier.size(32.dp)
-                    )
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column {
-                        Text(pl.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text("${pl.songUris.size} songs", color = TextSecondary, fontSize = 12.sp)
-                    }
-                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progressFraction)
+                        .fillMaxHeight()
+                        .background(TextPrimary)
+                )
             }
         }
     }
 }
 
 @Composable
-fun FullNowPlayingScreen(
+fun ExpandedSpotifyPlayerScreen(
     song: Song,
     isPlaying: Boolean,
+    positionMs: Long,
+    durationMs: Long,
     shuffleEnabled: Boolean,
     repeatMode: Int,
-    currentPosition: Long,
-    totalDuration: Long,
     isFavorite: Boolean,
-    sleepRemainingSec: Int,
-    sleepAfterSong: Boolean,
-    queueCount: Int,
+    primaryColor: Color,
+    secondaryColor: Color,
     activeDeviceName: String?,
-    hasDiscoveredPeers: Boolean,
+    hasSleepTimer: Boolean,
     onCollapse: () -> Unit,
-    onSeek: (Long) -> Unit,
-    onPlayPause: () -> Unit,
-    onNext: () -> Unit,
-    onPrevious: () -> Unit,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipNext: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onSeekTo: (Long) -> Unit,
     onOpenDevices: () -> Unit,
-    onOpenQueue: () -> Unit,
     onOpenSleepTimer: () -> Unit,
-    onOpenEqualizer: () -> Unit
+    onOpenQueue: () -> Unit
 ) {
-    val context = LocalContext.current
-    var targetColorPair by remember { mutableStateOf(Pair(Color(0xFF144B27), Color(0xFF0A2E17))) }
+    val scrollState = rememberScrollState()
 
-    LaunchedEffect(song.uriString) {
-        if (!song.uriString.startsWith("remote://")) {
-            targetColorPair = StorageHelper.extractCoverAccentColors(context, song.uriString)
-        }
-    }
-
-    val animatedPrimaryColor by animateColorAsState(
-        targetValue = targetColorPair.first,
-        animationSpec = tween(durationMillis = 650),
-        label = "coverPrimaryColor"
-    )
-    val animatedSecondaryColor by animateColorAsState(
-        targetValue = targetColorPair.second,
-        animationSpec = tween(durationMillis = 650),
-        label = "coverSecondaryColor"
-    )
-
-    val infiniteTransition = rememberInfiniteTransition(label = "liveBackdrop")
-    val driftPhase by infiniteTransition.animateFloat(
+    val infiniteTransition = rememberInfiniteTransition(label = "bgGlow")
+    val drift by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 7000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "driftPhase"
+        animationSpec = infiniteRepeatable(tween(6500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "drift"
     )
-    val playMotionScale by animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0f,
-        animationSpec = tween(durationMillis = 600),
-        label = "playMotionScale"
-    )
+    val motionAlpha by animateFloatAsState(if (isPlaying) 1f else 0.45f, tween(500), label = "motionAlpha")
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(AmoledBlack)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {}
-            )
-    ) {
+    Box(modifier = Modifier.fillMaxSize().background(AmoledBlack)) {
+        // Bright Spotify-style vibrant gradient backdrop fading to AMOLED black at bottom
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val activePhase = driftPhase * playMotionScale
 
             drawRect(
                 brush = Brush.verticalGradient(
-                    0.0f to animatedSecondaryColor,
-                    0.55f to Color(0xFF070707),
-                    0.82f to AmoledBlack,
+                    0.0f to primaryColor.copy(alpha = 0.92f),
+                    0.38f to secondaryColor.copy(alpha = 0.85f),
+                    0.75f to Color(0xFF0A0A0A),
                     1.0f to AmoledBlack
                 )
             )
 
-            val primaryCenter = Offset(
-                x = w * (0.35f + 0.30f * activePhase),
-                y = h * (0.24f + 0.06f * (1f - activePhase))
+            val glowCenter = Offset(
+                x = w * (0.35f + 0.30f * drift),
+                y = h * (0.24f + 0.08f * (1f - drift))
             )
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        animatedPrimaryColor.copy(alpha = 0.72f),
-                        animatedPrimaryColor.copy(alpha = 0.22f),
+                        primaryColor.copy(alpha = 0.65f * motionAlpha),
+                        secondaryColor.copy(alpha = 0.25f * motionAlpha),
                         Color.Transparent
                     ),
-                    center = primaryCenter,
-                    radius = w * (0.85f + 0.12f * activePhase)
+                    center = glowCenter,
+                    radius = w * 0.72f
                 ),
-                center = primaryCenter,
-                radius = w * 0.98f
-            )
-
-            val secondaryCenter = Offset(
-                x = w * (0.72f - 0.34f * activePhase),
-                y = h * (0.36f - 0.05f * activePhase)
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        animatedSecondaryColor.copy(alpha = 0.65f),
-                        Color.Transparent
-                    ),
-                    center = secondaryCenter,
-                    radius = w * 0.75f
-                ),
-                center = secondaryCenter,
-                radius = w * 0.75f
-            )
-
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0.0f to Color.Transparent,
-                    0.52f to Color.Transparent,
-                    0.78f to AmoledBlack,
-                    1.0f to AmoledBlack
-                )
+                center = glowCenter,
+                radius = w * 0.72f
             )
         }
 
@@ -2791,15 +2600,12 @@ fun FullNowPlayingScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+                .verticalScroll(scrollState)
+                .padding(horizontal = 24.dp, vertical = 12.dp)
         ) {
-            // Top Header Bar
+            // Top Bar
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -2811,211 +2617,298 @@ fun FullNowPlayingScreen(
                         modifier = Modifier.size(32.dp)
                     )
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+
+                Column(
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
-                        text = if (activeDeviceName != null) "PLAYING ON ${activeDeviceName.uppercase()}" else "NOW PLAYING",
-                        color = if (activeDeviceName != null) SpotifyGreen else TextPrimary.copy(alpha = 0.85f),
-                        fontSize = 12.sp,
+                        text = if (activeDeviceName != null) "PLAYING ON ${activeDeviceName.uppercase()}" else "PLAYING FROM FOLDER",
+                        color = TextPrimary.copy(alpha = 0.85f),
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.5.sp
+                        letterSpacing = 1.3.sp
+                    )
+                    Text(
+                        text = song.album,
+                        color = TextPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.basicMarquee()
                     )
                 }
+
                 IconButton(onClick = onOpenQueue) {
-                    BadgedBox(
-                        badge = {
-                            if (queueCount > 0) {
-                                Badge(containerColor = SpotifyGreen, contentColor = AmoledBlack) {
-                                    Text(queueCount.toString(), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                            contentDescription = "Queue",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                        contentDescription = "Queue",
+                        tint = TextPrimary
+                    )
                 }
             }
 
-            // Large Album Artwork
+            Spacer(modifier = Modifier.height(22.dp))
+
+            // Large Centered Album Artwork
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .padding(vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                AlbumArtBox(uriString = song.uriString, sizeDp = 310)
+                AndroidAlbumArt(uriString = song.uriString, sizeDp = 310, large = true)
             }
 
-            // Title, Artist & Favorite
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = song.title,
-                            color = TextPrimary,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = song.artist,
-                            color = TextSecondary,
-                            fontSize = 15.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(onClick = onToggleFavorite) {
-                        Icon(
-                            imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            contentDescription = "Favorite",
-                            tint = if (isFavorite) SpotifyGreen else TextPrimary,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
+            Spacer(modifier = Modifier.height(28.dp))
+
+            // Auto-Scrolling Song Title & Artist Row + Heart Button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = song.title,
+                        color = TextPrimary,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier.basicMarquee()
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = song.artist,
+                        color = TextPrimary.copy(alpha = 0.85f),
+                        fontSize = 16.sp,
+                        maxLines = 1,
+                        modifier = Modifier.basicMarquee()
+                    )
                 }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                val progressFraction = if (totalDuration > 0L) {
-                    (currentPosition.toFloat() / totalDuration.toFloat()).coerceIn(0f, 1f)
-                } else 0f
-
-                SpotifySeekBar(
-                    progress = progressFraction,
-                    onSeekFraction = { frac ->
-                        if (totalDuration > 0L) {
-                            onSeek((frac * totalDuration).toLong())
-                        }
-                    }
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(formatDuration(currentPosition), color = TextSecondary, fontSize = 12.sp)
-                    Text(formatDuration(totalDuration), color = TextSecondary, fontSize = 12.sp)
+                Spacer(modifier = Modifier.width(12.dp))
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = "Favorite",
+                        tint = if (isFavorite) SpotifyGreen else TextPrimary,
+                        modifier = Modifier.size(28.dp)
+                    )
                 }
+            }
 
-                Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-                // Transport Controls
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onToggleShuffle) {
-                        Icon(
-                            Icons.Default.Shuffle,
-                            contentDescription = "Shuffle",
-                            tint = if (shuffleEnabled) SpotifyGreen else TextSecondary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    IconButton(onClick = onPrevious, modifier = Modifier.size(52.dp)) {
-                        Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = TextPrimary, modifier = Modifier.size(40.dp))
-                    }
-                    IconButton(
-                        onClick = onPlayPause,
-                        modifier = Modifier
-                            .size(70.dp)
-                            .clip(CircleShape)
-                            .background(TextPrimary)
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = "Play Pause",
-                            tint = AmoledBlack,
-                            modifier = Modifier.size(38.dp)
-                        )
-                    }
-                    IconButton(onClick = onNext, modifier = Modifier.size(52.dp)) {
-                        Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = TextPrimary, modifier = Modifier.size(40.dp))
-                    }
-                    IconButton(onClick = onCycleRepeat) {
-                        val icon = if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
-                        val tint = if (repeatMode == Player.REPEAT_MODE_OFF) TextSecondary else SpotifyGreen
-                        Icon(icon, contentDescription = "Repeat", tint = tint, modifier = Modifier.size(24.dp))
-                    }
+            // Thin Spotify Seek Bar
+            val fraction = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+            AndroidSeekBar(progress = fraction) { newFrac ->
+                if (durationMs > 0L) {
+                    onSeekTo((newFrac * durationMs).toLong())
                 }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(formatDuration(positionMs), color = TextPrimary.copy(alpha = 0.8f), fontSize = 12.sp)
+                Text(formatDuration(durationMs), color = TextPrimary.copy(alpha = 0.8f), fontSize = 12.sp)
+            }
 
-                Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-                // Bottom Extras Row: Devices (Connect), Sleep Timer, Equalizer
-                Row(
+            // Transport Controls
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                IconButton(onClick = onToggleShuffle) {
+                    Icon(
+                        imageVector = Icons.Default.Shuffle,
+                        contentDescription = "Shuffle",
+                        tint = if (shuffleEnabled) SpotifyGreen else TextPrimary.copy(alpha = 0.85f),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                IconButton(onClick = onSkipPrevious, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.SkipPrevious,
+                        contentDescription = "Previous",
+                        tint = TextPrimary,
+                        modifier = Modifier.size(38.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onTogglePlayPause,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
+                        .size(68.dp)
+                        .clip(CircleShape)
+                        .background(TextPrimary)
                 ) {
-                    TextButton(onClick = onOpenDevices) {
-                        val deviceTint = if (activeDeviceName != null || hasDiscoveredPeers) SpotifyGreen else TextSecondary
-                        Icon(
-                            Icons.Default.Devices,
-                            contentDescription = "Devices",
-                            tint = deviceTint,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = activeDeviceName ?: "Devices",
-                            color = deviceTint,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    TextButton(onClick = onOpenSleepTimer) {
-                        Icon(
-                            Icons.Default.Bedtime,
-                            contentDescription = "Sleep Timer",
-                            tint = if (sleepRemainingSec > 0 || sleepAfterSong) SpotifyGreen else TextSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        val label = when {
-                            sleepAfterSong -> "End of Song"
-                            sleepRemainingSec > 0 -> "${sleepRemainingSec / 60}m ${sleepRemainingSec % 60}s"
-                            else -> "Timer"
-                        }
-                        Text(label, color = if (sleepRemainingSec > 0 || sleepAfterSong) SpotifyGreen else TextSecondary, fontSize = 13.sp)
-                    }
-
-                    TextButton(onClick = onOpenEqualizer) {
-                        Icon(
-                            Icons.Default.GraphicEq,
-                            contentDescription = "Equalizer",
-                            tint = if (AudioEffectsManager.isEnabled) SpotifyGreen else TextSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            "Equalizer",
-                            color = if (AudioEffectsManager.isEnabled) SpotifyGreen else TextSecondary,
-                            fontSize = 13.sp
-                        )
-                    }
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = "Play Pause",
+                        tint = AmoledBlack,
+                        modifier = Modifier.size(38.dp)
+                    )
+                }
+                IconButton(onClick = onSkipNext, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.SkipNext,
+                        contentDescription = "Next",
+                        tint = TextPrimary,
+                        modifier = Modifier.size(38.dp)
+                    )
+                }
+                IconButton(onClick = onCycleRepeat) {
+                    val icon = if (repeatMode == PlaybackRepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
+                    val tint = if (repeatMode == PlaybackRepeatMode.OFF) TextPrimary.copy(alpha = 0.85f) else SpotifyGreen
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = "Repeat",
+                        tint = tint,
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
             }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Utility Row: Devices + Sleep Timer
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onOpenDevices) {
+                    Icon(
+                        imageVector = Icons.Default.Devices,
+                        contentDescription = "Devices",
+                        tint = if (activeDeviceName != null) SpotifyGreen else TextPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = activeDeviceName ?: "This Phone",
+                        color = if (activeDeviceName != null) SpotifyGreen else TextPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                IconButton(onClick = onOpenSleepTimer) {
+                    Icon(
+                        imageVector = Icons.Default.Bedtime,
+                        contentDescription = "Sleep Timer",
+                        tint = if (hasSleepTimer) SpotifyGreen else TextPrimary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            // Scrollable Spotify-Style Song & Artist Credits Card
+            Surface(
+                color = Color(0xFF161616),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text(
+                        text = "Credits & Track Details",
+                        color = TextPrimary,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    CreditDetailRow(
+                        icon = Icons.Default.Mic,
+                        role = "Artist / Singer",
+                        value = song.artist
+                    )
+                    CreditDetailRow(
+                        icon = Icons.Default.Album,
+                        role = "Album",
+                        value = song.album
+                    )
+                    if (song.composer.isNotBlank()) {
+                        CreditDetailRow(
+                            icon = Icons.Default.MusicNote,
+                            role = "Composer",
+                            value = song.composer
+                        )
+                    }
+                    if (song.genre.isNotBlank()) {
+                        CreditDetailRow(
+                            icon = Icons.Default.Category,
+                            role = "Genre",
+                            value = song.genre
+                        )
+                    }
+                    if (song.year.isNotBlank()) {
+                        CreditDetailRow(
+                            icon = Icons.Default.CalendarToday,
+                            role = "Release Year",
+                            value = song.year
+                        )
+                    }
+                    CreditDetailRow(
+                        icon = Icons.Default.AudioFile,
+                        role = "Audio Info",
+                        value = buildString {
+                            append(formatDuration(song.durationMs))
+                            if (song.bitrateKbps > 0) append(" • ${song.bitrateKbps} kbps")
+                            if (song.fileName.isNotBlank()) append(" • ${song.fileName.substringAfterLast('.').uppercase()}")
+                        }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
         }
     }
 }
 
 @Composable
-fun SpotifySeekBar(
+fun CreditDetailRow(
+    icon: ImageVector,
+    role: String,
+    value: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF242424)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = SpotifyGreen, modifier = Modifier.size(18.dp))
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = value,
+                color = TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                modifier = Modifier.basicMarquee()
+            )
+            Text(
+                text = role,
+                color = TextSecondary,
+                fontSize = 12.sp
+            )
+        }
+    }
+}
+
+@Composable
+fun AndroidSeekBar(
     progress: Float,
     onSeekFraction: (Float) -> Unit
 ) {
@@ -3024,17 +2917,16 @@ fun SpotifySeekBar(
 
     val displayFraction = if (isDragging) dragFraction else progress
     val trackHeight = if (isDragging) 5.dp else 3.dp
-    val thumbSize = if (isDragging) 15.dp else 11.dp
+    val thumbSize = if (isDragging) 14.dp else 10.dp
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(28.dp)
+            .height(26.dp)
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     val widthPx = size.width.toFloat().coerceAtLeast(1f)
-                    val newFrac = (offset.x / widthPx).coerceIn(0f, 1f)
-                    onSeekFraction(newFrac)
+                    onSeekFraction((offset.x / widthPx).coerceIn(0f, 1f))
                 }
             }
             .pointerInput(Unit) {
@@ -3048,9 +2940,7 @@ fun SpotifySeekBar(
                         onSeekFraction(dragFraction)
                         isDragging = false
                     },
-                    onDragCancel = {
-                        isDragging = false
-                    },
+                    onDragCancel = { isDragging = false },
                     onHorizontalDrag = { change, _ ->
                         change.consume()
                         val widthPx = size.width.toFloat().coerceAtLeast(1f)
@@ -3066,7 +2956,7 @@ fun SpotifySeekBar(
                 .fillMaxWidth()
                 .height(trackHeight)
                 .clip(RoundedCornerShape(50))
-                .background(Color.White.copy(alpha = 0.25f))
+                .background(Color.White.copy(alpha = 0.28f))
         )
         Box(
             modifier = Modifier
@@ -3075,7 +2965,8 @@ fun SpotifySeekBar(
                 .clip(RoundedCornerShape(50))
                 .background(if (isDragging) SpotifyGreen else TextPrimary)
         )
-        val thumbOffset = (totalWidth * displayFraction - thumbSize / 2).coerceIn(0.dp, (totalWidth - thumbSize).coerceAtLeast(0.dp))
+        val thumbOffset = (totalWidth * displayFraction - thumbSize / 2)
+            .coerceIn(0.dp, (totalWidth - thumbSize).coerceAtLeast(0.dp))
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
@@ -3087,252 +2978,26 @@ fun SpotifySeekBar(
 }
 
 @Composable
-fun QueueSheetContent(
-    queue: List<Song>,
-    currentIndex: Int,
-    onSelectTrack: (Int) -> Unit,
-    onMoveUp: (Int) -> Unit,
-    onMoveDown: (Int) -> Unit,
-    onRemoveTrack: (Int) -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(0.75f)
-            .padding(horizontal = 16.dp)
-    ) {
-        Text(
-            text = "Playing Queue (${queue.size})",
-            color = TextPrimary,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
-
-        if (queue.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Queue is empty.", color = TextSecondary)
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 24.dp)
-            ) {
-                itemsIndexed(queue) { index, song ->
-                    val isCurrent = index == currentIndex
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (isCurrent) CardElevated else Color.Transparent)
-                            .clickable { onSelectTrack(index) }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AlbumArtBox(uriString = song.uriString, sizeDp = 42)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = song.title,
-                                color = if (isCurrent) SpotifyGreen else TextPrimary,
-                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 14.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (isCurrent) "Now Playing • ${song.artist}" else song.artist,
-                                color = if (isCurrent) SpotifyGreen.copy(alpha = 0.85f) else TextSecondary,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (index > 0) {
-                            IconButton(onClick = { onMoveUp(index) }, modifier = Modifier.size(34.dp)) {
-                                Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move Up", tint = TextSecondary)
-                            }
-                        }
-                        if (index < queue.lastIndex) {
-                            IconButton(onClick = { onMoveDown(index) }, modifier = Modifier.size(34.dp)) {
-                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Move Down", tint = TextSecondary)
-                            }
-                        }
-                        if (queue.size > 1 && !isCurrent) {
-                            IconButton(onClick = { onRemoveTrack(index) }, modifier = Modifier.size(34.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = "Remove", tint = TextSecondary, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun BuiltInEqualizerSheet() {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column {
-                Text("Equalizer", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    text = if (AudioEffectsManager.isEnabled) "Active on current audio" else "Tap switch to enable",
-                    color = TextSecondary,
-                    fontSize = 12.sp
-                )
-            }
-            Switch(
-                checked = AudioEffectsManager.isEnabled,
-                onCheckedChange = { AudioEffectsManager.setEqualizerEnabled(it) },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = AmoledBlack,
-                    checkedTrackColor = SpotifyGreen
-                )
-            )
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        if (!AudioEffectsManager.isAvailable || AudioEffectsManager.bandLevels.isEmpty()) {
-            Text(
-                text = "Start playing any song first to activate the 5-band Equalizer and Bass Boost.",
-                color = TextSecondary,
-                fontSize = 14.sp,
-                modifier = Modifier.padding(vertical = 24.dp)
-            )
-        } else {
-            if (AudioEffectsManager.presetNames.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(AudioEffectsManager.presetNames) { idx, name ->
-                        val selected = AudioEffectsManager.selectedPresetIndex == idx
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                if (!AudioEffectsManager.isEnabled) AudioEffectsManager.setEqualizerEnabled(true)
-                                AudioEffectsManager.applyPreset(idx)
-                            },
-                            label = { Text(name, fontSize = 12.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = SpotifyGreen,
-                                selectedLabelColor = AmoledBlack,
-                                containerColor = CardElevated,
-                                labelColor = TextPrimary
-                            )
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-
-            val minDb = AudioEffectsManager.minBandLevel.toFloat()
-            val maxDb = AudioEffectsManager.maxBandLevel.toFloat()
-
-            AudioEffectsManager.bandLevels.forEachIndexed { index, level ->
-                val label = AudioEffectsManager.bandLabels.getOrElse(index) { "Band ${index + 1}" }
-                val dbFormatted = String.format("%+.1f dB", level / 100f)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = label,
-                        color = TextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.width(54.dp)
-                    )
-                    Slider(
-                        value = level.toFloat(),
-                        onValueChange = {
-                            if (!AudioEffectsManager.isEnabled) AudioEffectsManager.setEqualizerEnabled(true)
-                            AudioEffectsManager.setBandLevel(index, it.toInt())
-                        },
-                        valueRange = minDb..maxDb,
-                        modifier = Modifier.weight(1f),
-                        colors = SliderDefaults.colors(
-                            thumbColor = SpotifyGreen,
-                            activeTrackColor = SpotifyGreen,
-                            inactiveTrackColor = CardElevated
-                        )
-                    )
-                    Text(
-                        text = dbFormatted,
-                        color = TextSecondary,
-                        fontSize = 11.sp,
-                        modifier = Modifier.width(56.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Bass",
-                    color = SpotifyGreen,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.width(54.dp)
-                )
-                Slider(
-                    value = AudioEffectsManager.bassStrength.toFloat(),
-                    onValueChange = {
-                        if (!AudioEffectsManager.isEnabled) AudioEffectsManager.setEqualizerEnabled(true)
-                        AudioEffectsManager.setBassBoostStrength(it.toInt())
-                    },
-                    valueRange = 0f..1000f,
-                    modifier = Modifier.weight(1f),
-                    colors = SliderDefaults.colors(
-                        thumbColor = SpotifyGreen,
-                        activeTrackColor = SpotifyGreen,
-                        inactiveTrackColor = CardElevated
-                    )
-                )
-                Text(
-                    text = "${(AudioEffectsManager.bassStrength / 10)}%",
-                    color = TextSecondary,
-                    fontSize = 11.sp,
-                    modifier = Modifier.width(56.dp)
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(24.dp))
-    }
-}
-
-@Composable
-fun AlbumArtBox(uriString: String, sizeDp: Int) {
+fun AndroidAlbumArt(uriString: String, sizeDp: Int, large: Boolean = false) {
     val context = LocalContext.current
-    var bitmap by remember(uriString) { mutableStateOf<Bitmap?>(null) }
+    var bitmap by remember(uriString, large) { mutableStateOf<ImageBitmap?>(null) }
 
-    LaunchedEffect(uriString) {
+    LaunchedEffect(uriString, large) {
         if (!uriString.startsWith("remote://")) {
-            bitmap = StorageHelper.loadAlbumArt(context, uriString)
+            bitmap = StorageHelper.loadAlbumArt(context, uriString, large = large)
         }
     }
 
     Box(
         modifier = Modifier
             .size(sizeDp.dp)
-            .clip(RoundedCornerShape(if (sizeDp > 100) 16.dp else 8.dp))
+            .clip(RoundedCornerShape(if (large) 16.dp else 8.dp))
             .background(CardElevated),
         contentAlignment = Alignment.Center
     ) {
         if (bitmap != null) {
             Image(
-                bitmap = bitmap!!.asImageBitmap(),
+                bitmap = bitmap!!,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -3356,7 +3021,4 @@ fun formatDuration(ms: Long): String {
 }
 EOF
 
-echo "Generating Gradle Wrapper..."
-gradle wrapper --gradle-version 8.9
-chmod +x gradlew
-echo "Project ready!"
+echo "Upgraded Android Music Player ready!"
