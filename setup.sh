@@ -294,8 +294,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -305,13 +308,17 @@ object StorageHelper {
     private const val KEY_FOLDER_URI = "folder_uri"
     private const val KEY_FAVORITES = "favorites_json"
     private const val KEY_PLAYLISTS = "playlists_json"
+    private const val KEY_LAST_SONG_URI = "last_song_uri"
+    private const val KEY_LAST_POSITION_MS = "last_position_ms"
 
     private val gson = Gson()
     private val audioExtensions = setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus")
 
-    private val artMemoryCache = object : LruCache<String, ImageBitmap>(80) {}
+    // Large RAM cache + disk cache + Binder semaphore so scrolling is completely lag-free
+    private val artMemoryCache = object : LruCache<String, ImageBitmap>(200) {}
     private val missingArtSet = ConcurrentHashMap<String, Boolean>()
     private val vibrantColorCache = ConcurrentHashMap<String, Pair<Color, Color>>()
+    private val metadataSemaphore = Semaphore(2)
 
     fun getDeviceId(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -332,6 +339,24 @@ object StorageHelper {
             .edit()
             .putString(KEY_FOLDER_URI, uriString)
             .apply()
+    }
+
+    fun saveLastPlayedState(context: Context, songUri: String, positionMs: Long) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LAST_SONG_URI, songUri)
+            .putLong(KEY_LAST_POSITION_MS, positionMs)
+            .apply()
+    }
+
+    fun getLastPlayedSongUri(context: Context): String? {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_LAST_SONG_URI, null)
+    }
+
+    fun getLastPlayedPositionMs(context: Context): Long {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getLong(KEY_LAST_POSITION_MS, 0L)
     }
 
     fun getFavorites(context: Context): Set<String> {
@@ -526,6 +551,13 @@ object StorageHelper {
         )
     }
 
+    private fun getThumbCacheFile(context: Context, uriString: String): File {
+        val dir = File(context.cacheDir, "art_thumbs")
+        if (!dir.exists()) dir.mkdirs()
+        val hash = uriString.hashCode().toUInt().toString(16)
+        return File(dir, "$hash.jpg")
+    }
+
     private fun decodeEmbeddedBitmap(context: Context, uriString: String, maxSize: Int): Bitmap? {
         val retriever = MediaMetadataRetriever()
         return try {
@@ -549,20 +581,52 @@ object StorageHelper {
         }
     }
 
+    fun peekCachedAlbumArt(uriString: String, large: Boolean = false): ImageBitmap? {
+        val cacheKey = "${if (large) "L" else "S"}:$uriString"
+        return artMemoryCache.get(cacheKey)
+    }
+
     suspend fun loadAlbumArt(context: Context, uriString: String, large: Boolean = false): ImageBitmap? =
         withContext(Dispatchers.IO) {
             val cacheKey = "${if (large) "L" else "S"}:$uriString"
             artMemoryCache.get(cacheKey)?.let { return@withContext it }
             if (missingArtSet.containsKey(uriString)) return@withContext null
 
-            val bmp = decodeEmbeddedBitmap(context, uriString, if (large) 640 else 160)
-            if (bmp != null) {
-                val img = bmp.asImageBitmap()
-                artMemoryCache.put(cacheKey, img)
-                img
-            } else {
-                missingArtSet[uriString] = true
-                null
+            // Fast disk thumbnail lookup for list rows (avoids SAF MediaMetadataRetriever overhead)
+            if (!large) {
+                val thumbFile = getThumbCacheFile(context, uriString)
+                if (thumbFile.exists()) {
+                    val diskBmp = BitmapFactory.decodeFile(thumbFile.absolutePath)
+                    if (diskBmp != null) {
+                        val img = diskBmp.asImageBitmap()
+                        artMemoryCache.put(cacheKey, img)
+                        return@withContext img
+                    }
+                }
+            }
+
+            metadataSemaphore.withPermit {
+                artMemoryCache.get(cacheKey)?.let { return@withPermit it }
+                if (missingArtSet.containsKey(uriString)) return@withPermit null
+
+                val bmp = decodeEmbeddedBitmap(context, uriString, if (large) 640 else 144)
+                if (bmp != null) {
+                    if (!large) {
+                        try {
+                            val thumbFile = getThumbCacheFile(context, uriString)
+                            FileOutputStream(thumbFile).use { out ->
+                                bmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                            }
+                        } catch (_: Exception) {
+                        }
+                    }
+                    val img = bmp.asImageBitmap()
+                    artMemoryCache.put(cacheKey, img)
+                    img
+                } else {
+                    missingArtSet[uriString] = true
+                    null
+                }
             }
         }
 
@@ -570,7 +634,9 @@ object StorageHelper {
         withContext(Dispatchers.IO) {
             vibrantColorCache[uriString]?.let { return@withContext it }
             val fallback = Pair(Color(0xFF1ED760), Color(0xFF145C2E))
-            val bmp = decodeEmbeddedBitmap(context, uriString, 96) ?: return@withContext fallback
+            val bmp = metadataSemaphore.withPermit {
+                decodeEmbeddedBitmap(context, uriString, 96)
+            } ?: return@withContext fallback
 
             var sumR = 0L
             var sumG = 0L
@@ -1080,6 +1146,7 @@ fun AmoledMusicPlayerApp() {
     var showSleepDialog by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var songForPlaylistDialog by remember { mutableStateOf<Song?>(null) }
+    var songForActionSheet by remember { mutableStateOf<Song?>(null) }
 
     var sleepRemainingSec by remember { mutableIntStateOf(0) }
     var sleepAfterSong by remember { mutableStateOf(false) }
@@ -1116,6 +1183,68 @@ fun AmoledMusicPlayerApp() {
         }
     }
 
+    // Rebuilds playbackQueue from the active MediaController session so closing/reopening the app never loses the current song
+    fun syncQueueFromController(ctrl: MediaController, catalog: List<Song>) {
+        val count = ctrl.mediaItemCount
+        if (count > 0) {
+            val catalogByUri = catalog.associateBy { it.uriString }
+            val rebuilt = mutableListOf<Song>()
+            for (i in 0 until count) {
+                val item = ctrl.getMediaItemAt(i)
+                val uriStr = item.mediaId.ifBlank { item.localConfiguration?.uri?.toString().orEmpty() }
+                val matched = catalogByUri[uriStr]
+                if (matched != null) {
+                    rebuilt.add(matched)
+                } else {
+                    rebuilt.add(
+                        Song(
+                            uriString = uriStr,
+                            title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: "Unknown Track",
+                            artist = item.mediaMetadata.artist?.toString()?.takeIf { it.isNotBlank() } ?: "Unknown Artist",
+                            album = item.mediaMetadata.albumTitle?.toString()?.takeIf { it.isNotBlank() } ?: "Unknown Album"
+                        )
+                    )
+                }
+            }
+            playbackQueue.clear()
+            playbackQueue.addAll(rebuilt)
+            currentQueueIndex = ctrl.currentMediaItemIndex.coerceIn(0, rebuilt.lastIndex)
+            isPlaying = ctrl.isPlaying
+            currentPositionMs = ctrl.currentPosition.coerceAtLeast(0L)
+            if (ctrl.duration > 0L) totalDurationMs = ctrl.duration
+            shuffleEnabled = ctrl.shuffleModeEnabled
+        } else if (playbackQueue.isEmpty() && catalog.isNotEmpty()) {
+            // Restore last played track if OS killed background service completely
+            val lastUri = StorageHelper.getLastPlayedSongUri(context)
+            if (!lastUri.isNullOrBlank()) {
+                val idx = catalog.indexOfFirst { it.uriString == lastUri }
+                if (idx >= 0) {
+                    val savedPos = StorageHelper.getLastPlayedPositionMs(context)
+                    playbackQueue.clear()
+                    playbackQueue.addAll(catalog)
+                    currentQueueIndex = idx
+                    totalDurationMs = catalog[idx].durationMs
+                    currentPositionMs = savedPos
+                    val items = catalog.map { song ->
+                        MediaItem.Builder()
+                            .setUri(Uri.parse(song.uriString))
+                            .setMediaId(song.uriString)
+                            .setMediaMetadata(
+                                MediaMetadata.Builder()
+                                    .setTitle(song.title)
+                                    .setArtist(song.artist)
+                                    .setAlbumTitle(song.album)
+                                    .build()
+                            )
+                            .build()
+                    }
+                    ctrl.setMediaItems(items, idx, savedPos)
+                    ctrl.prepare()
+                }
+            }
+        }
+    }
+
     DisposableEffect(Unit) {
         val sessionToken = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val controllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
@@ -1123,13 +1252,15 @@ fun AmoledMusicPlayerApp() {
             try {
                 val ctrl = controllerFuture.get()
                 mediaController = ctrl
-                isPlaying = ctrl.isPlaying
-                currentQueueIndex = ctrl.currentMediaItemIndex
-                totalDurationMs = ctrl.duration.coerceAtLeast(0L)
+                syncQueueFromController(ctrl, allSongs)
 
                 ctrl.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(playing: Boolean) {
                         isPlaying = playing
+                        val active = playbackQueue.getOrNull(ctrl.currentMediaItemIndex)
+                        if (active != null) {
+                            StorageHelper.saveLastPlayedState(context, active.uriString, ctrl.currentPosition.coerceAtLeast(0L))
+                        }
                     }
 
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -1138,8 +1269,16 @@ fun AmoledMusicPlayerApp() {
                             ctrl.pause()
                             showToast("Sleep timer paused playback")
                         }
-                        currentQueueIndex = ctrl.currentMediaItemIndex
+                        if (playbackQueue.isEmpty() && ctrl.mediaItemCount > 0) {
+                            syncQueueFromController(ctrl, allSongs)
+                        } else {
+                            currentQueueIndex = ctrl.currentMediaItemIndex
+                        }
                         totalDurationMs = ctrl.duration.coerceAtLeast(0L)
+                        val active = playbackQueue.getOrNull(currentQueueIndex)
+                        if (active != null) {
+                            StorageHelper.saveLastPlayedState(context, active.uriString, 0L)
+                        }
                     }
 
                     override fun onPlaybackStateChanged(playbackState: Int) {
@@ -1154,6 +1293,14 @@ fun AmoledMusicPlayerApp() {
 
         onDispose {
             MediaController.releaseFuture(controllerFuture)
+        }
+    }
+
+    // Re-enrich queue items with full metadata once allSongs finishes loading
+    LaunchedEffect(mediaController, allSongs) {
+        val ctrl = mediaController ?: return@LaunchedEffect
+        if (allSongs.isNotEmpty()) {
+            syncQueueFromController(ctrl, allSongs)
         }
     }
 
@@ -1177,6 +1324,7 @@ fun AmoledMusicPlayerApp() {
         playbackQueue.addAll(songs)
         val safeIdx = startIndex.coerceIn(0, songs.lastIndex)
         currentQueueIndex = safeIdx
+        StorageHelper.saveLastPlayedState(context, songs[safeIdx].uriString, startPosMs)
         ctrl.setMediaItems(songs.map { it.toMediaItem() }, safeIdx, startPosMs)
         ctrl.prepare()
         ctrl.play()
@@ -1320,11 +1468,19 @@ fun AmoledMusicPlayerApp() {
     }
 
     LaunchedEffect(mediaController, sleepRemainingSec) {
+        var saveCounter = 0
         while (true) {
             mediaController?.let { ctrl ->
-                currentPositionMs = ctrl.currentPosition.coerceAtLeast(0L)
+                val pos = ctrl.currentPosition.coerceAtLeast(0L)
+                currentPositionMs = pos
                 val dur = ctrl.duration
                 if (dur > 0L) totalDurationMs = dur
+                saveCounter++
+                if (saveCounter % 15 == 0 && ctrl.isPlaying) {
+                    playbackQueue.getOrNull(currentQueueIndex)?.let { active ->
+                        StorageHelper.saveLastPlayedState(context, active.uriString, pos)
+                    }
+                }
             }
             if (sleepRemainingSec > 0) {
                 delay(1000L)
@@ -1629,7 +1785,6 @@ fun AmoledMusicPlayerApp() {
                             }
                         }
 
-                        // Collapsible Rounded Pill Search Bar (hidden until Search icon is tapped)
                         AnimatedVisibility(visible = isSearchVisible) {
                             Column {
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -1910,107 +2065,31 @@ fun AmoledMusicPlayerApp() {
                                     Text("No songs found.", color = TextSecondary)
                                 }
                             } else {
+                                val currentSongUri = displaySong?.uriString
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
                                     contentPadding = PaddingValues(bottom = 16.dp)
                                 ) {
-                                    itemsIndexed(displayedSongs, key = { _, s -> s.uriString }) { idx, song ->
-                                        val isCurrent = song.uriString == displaySong?.uriString
-                                        var menuOpen by remember { mutableStateOf(false) }
+                                    itemsIndexed(
+                                        items = displayedSongs,
+                                        key = { _, s -> s.uriString },
+                                        contentType = { _, _ -> "song_row" }
+                                    ) { idx, song ->
+                                        val isCurrent = song.uriString == currentSongUri
+                                        val isFav = favorites.contains(song.uriString)
 
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(if (isCurrent) CardElevated else Color.Transparent)
-                                                .clickable { playSongList(displayedSongs, idx) }
-                                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            AndroidAlbumArt(uriString = song.uriString, sizeDp = 48)
-                                            Spacer(modifier = Modifier.width(12.dp))
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = song.title,
-                                                    color = if (isCurrent) SpotifyGreen else TextPrimary,
-                                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                                                    fontSize = 15.sp,
-                                                    maxLines = 1,
-                                                    modifier = if (isCurrent) Modifier.basicMarquee() else Modifier,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = "${song.artist} • ${formatDuration(song.durationMs)}",
-                                                    color = TextSecondary,
-                                                    fontSize = 12.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                            IconButton(onClick = {
+                                        SongRowItem(
+                                            song = song,
+                                            isCurrent = isCurrent,
+                                            isFavorite = isFav,
+                                            onPlay = { playSongList(displayedSongs, idx) },
+                                            onToggleFavorite = {
                                                 val wasFav = favorites.contains(song.uriString)
                                                 favorites = StorageHelper.toggleFavorite(context, song.uriString)
                                                 showToast(if (wasFav) "Removed from Favorites" else "Added to Favorites")
-                                            }) {
-                                                val isFav = favorites.contains(song.uriString)
-                                                Icon(
-                                                    imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                                    contentDescription = "Favorite",
-                                                    tint = if (isFav) SpotifyGreen else TextSecondary,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            }
-                                            Box {
-                                                IconButton(onClick = { menuOpen = true }) {
-                                                    Icon(Icons.Default.MoreVert, contentDescription = "More", tint = TextSecondary)
-                                                }
-                                                DropdownMenu(
-                                                    expanded = menuOpen,
-                                                    onDismissRequest = { menuOpen = false },
-                                                    modifier = Modifier.background(CardElevated)
-                                                ) {
-                                                    DropdownMenuItem(
-                                                        leadingIcon = { Icon(Icons.Default.QueuePlayNext, contentDescription = null, tint = SpotifyGreen) },
-                                                        text = { Text("Play Next", color = TextPrimary) },
-                                                        onClick = {
-                                                            menuOpen = false
-                                                            val ctrl = mediaController
-                                                            if (ctrl == null || playbackQueue.isEmpty()) {
-                                                                playSongListLocal(listOf(song), 0)
-                                                            } else {
-                                                                val insertIdx = (currentQueueIndex + 1).coerceAtMost(playbackQueue.size)
-                                                                playbackQueue.add(insertIdx, song)
-                                                                ctrl.addMediaItem(insertIdx, song.toMediaItem())
-                                                            }
-                                                            showToast("Playing Next: ${song.title}")
-                                                        }
-                                                    )
-                                                    DropdownMenuItem(
-                                                        leadingIcon = { Icon(Icons.Default.AddToQueue, contentDescription = null, tint = TextPrimary) },
-                                                        text = { Text("Add to Queue", color = TextPrimary) },
-                                                        onClick = {
-                                                            menuOpen = false
-                                                            val ctrl = mediaController
-                                                            if (ctrl == null || playbackQueue.isEmpty()) {
-                                                                playSongListLocal(listOf(song), 0)
-                                                            } else {
-                                                                playbackQueue.add(song)
-                                                                ctrl.addMediaItem(song.toMediaItem())
-                                                            }
-                                                            showToast("Added to Queue")
-                                                        }
-                                                    )
-                                                    DropdownMenuItem(
-                                                        leadingIcon = { Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = TextPrimary) },
-                                                        text = { Text("Add to Playlist", color = TextPrimary) },
-                                                        onClick = {
-                                                            menuOpen = false
-                                                            songForPlaylistDialog = song
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
+                                            },
+                                            onOpenMenu = { songForActionSheet = song }
+                                        )
                                     }
                                 }
                             }
@@ -2126,6 +2205,81 @@ fun AmoledMusicPlayerApp() {
                         Text(msg, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
+            }
+        }
+    }
+
+    // Single shared Track Options Bottom Sheet (keeps LazyColumn rows ultra-lightweight for smooth scrolling)
+    songForActionSheet?.let { targetSong ->
+        ModalBottomSheet(
+            onDismissRequest = { songForActionSheet = null },
+            containerColor = SurfaceDark
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AndroidAlbumArt(uriString = targetSong.uriString, sizeDp = 48)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(targetSong.title, color = TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(targetSong.artist, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                TextButton(
+                    onClick = {
+                        songForActionSheet = null
+                        val ctrl = mediaController
+                        if (ctrl == null || playbackQueue.isEmpty()) {
+                            playSongListLocal(listOf(targetSong), 0)
+                        } else {
+                            val insertIdx = (currentQueueIndex + 1).coerceAtMost(playbackQueue.size)
+                            playbackQueue.add(insertIdx, targetSong)
+                            ctrl.addMediaItem(insertIdx, targetSong.toMediaItem())
+                        }
+                        showToast("Playing Next: ${targetSong.title}")
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.QueuePlayNext, contentDescription = null, tint = SpotifyGreen)
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Text("Play Next", color = TextPrimary, fontSize = 15.sp)
+                    }
+                }
+                TextButton(
+                    onClick = {
+                        songForActionSheet = null
+                        val ctrl = mediaController
+                        if (ctrl == null || playbackQueue.isEmpty()) {
+                            playSongListLocal(listOf(targetSong), 0)
+                        } else {
+                            playbackQueue.add(targetSong)
+                            ctrl.addMediaItem(targetSong.toMediaItem())
+                        }
+                        showToast("Added to Queue")
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AddToQueue, contentDescription = null, tint = TextPrimary)
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Text("Add to Queue", color = TextPrimary, fontSize = 15.sp)
+                    }
+                }
+                TextButton(
+                    onClick = {
+                        songForActionSheet = null
+                        songForPlaylistDialog = targetSong
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = TextPrimary)
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Text("Add to Playlist", color = TextPrimary, fontSize = 15.sp)
+                    }
+                }
+                Spacer(modifier = Modifier.height(24.dp))
             }
         }
     }
@@ -2389,6 +2543,62 @@ fun AmoledMusicPlayerApp() {
                 }
             }
         )
+    }
+}
+
+@Composable
+fun SongRowItem(
+    song: Song,
+    isCurrent: Boolean,
+    isFavorite: Boolean,
+    onPlay: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onOpenMenu: () -> Unit
+) {
+    val subtitleText = remember(song.artist, song.durationMs) {
+        "${song.artist} • ${formatDuration(song.durationMs)}"
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (isCurrent) CardElevated else Color.Transparent)
+            .clickable(onClick = onPlay)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AndroidAlbumArt(uriString = song.uriString, sizeDp = 48)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = song.title,
+                color = if (isCurrent) SpotifyGreen else TextPrimary,
+                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 15.sp,
+                maxLines = 1,
+                modifier = if (isCurrent) Modifier.basicMarquee() else Modifier,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitleText,
+                color = TextSecondary,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        IconButton(onClick = onToggleFavorite) {
+            Icon(
+                imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                contentDescription = "Favorite",
+                tint = if (isFavorite) SpotifyGreen else TextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        IconButton(onClick = onOpenMenu) {
+            Icon(Icons.Default.MoreVert, contentDescription = "More", tint = TextSecondary)
+        }
     }
 }
 
@@ -2994,10 +3204,13 @@ fun AndroidSeekBar(
 @Composable
 fun AndroidAlbumArt(uriString: String, sizeDp: Int, large: Boolean = false) {
     val context = LocalContext.current
-    var bitmap by remember(uriString, large) { mutableStateOf<ImageBitmap?>(null) }
+    var bitmap by remember(uriString, large) {
+        mutableStateOf(StorageHelper.peekCachedAlbumArt(uriString, large))
+    }
 
     LaunchedEffect(uriString, large) {
-        if (!uriString.startsWith("remote://")) {
+        if (bitmap == null && !uriString.startsWith("remote://")) {
+            if (!large) delay(65L) // Skip disk/SAF work for items flung past at high speed
             bitmap = StorageHelper.loadAlbumArt(context, uriString, large = large)
         }
     }
