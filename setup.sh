@@ -5,7 +5,8 @@ echo "Setting up upgraded AMOLED Android Music Player..."
 
 PKG_DIR="app/src/main/java/com/amoled/musicplayer"
 RES_DIR="app/src/main/res"
-mkdir -p "$PKG_DIR" "$RES_DIR/values"
+rm -rf app/src
+mkdir -p "$PKG_DIR" "$RES_DIR/values" "$RES_DIR/drawable" "$RES_DIR/mipmap-anydpi-v26"
 
 cat << 'EOF' > settings.gradle.kts
 pluginManagement {
@@ -127,47 +128,66 @@ cat << 'EOF' > "$RES_DIR/values/themes.xml"
 </resources>
 EOF
 
-cat << 'EOF' > app/src/main/AndroidManifest.xml
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
-    <application
-        android:allowBackup="true"
-        android:label="@string/app_name"
-        android:supportsRtl="true"
-        android:theme="@style/Theme.AmoledMusicPlayer">
-
-        <activity
-            android:name=".MainActivity"
-            android:exported="true"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.AmoledMusicPlayer">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-
-        <service
-            android:name=".PlaybackService"
-            android:exported="true"
-            android:foregroundServiceType="mediaPlayback">
-            <intent-filter>
-                <action android:name="androidx.media3.session.MediaSessionService" />
-            </intent-filter>
-        </service>
-    </application>
-</manifest>
+cat << 'EOF' > "$RES_DIR/drawable/ic_launcher_foreground.xml"
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#1DB954"
+        android:pathData="M54,28C39.64,28 28,39.64 28,54s11.64,26 26,26 26,-11.64 26,-26S68.36,28 54,28zM48,65.5v-23L67,54L48,65.5z" />
+</vector>
 EOF
+
+cat << 'EOF' > "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml"
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@android:color/black" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
+EOF
+
+cp "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml" "$RES_DIR/mipmap-anydpi-v26/ic_launcher_round.xml"
+
+printf '%s\n' \
+  '<?xml version="1.0" encoding="utf-8"?>' \
+  '<manifest xmlns:android="http://schemas.android.com/apk/res/android">' \
+  '    <uses-permission android:name="android.permission.INTERNET" />' \
+  '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />' \
+  '    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />' \
+  '    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />' \
+  '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />' \
+  '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />' \
+  '    <uses-permission android:name="android.permission.WAKE_LOCK" />' \
+  '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />' \
+  '    <application' \
+  '        android:allowBackup="true"' \
+  '        android:icon="@mipmap/ic_launcher"' \
+  '        android:roundIcon="@mipmap/ic_launcher_round"' \
+  '        android:label="@string/app_name"' \
+  '        android:supportsRtl="true"' \
+  '        android:theme="@style/Theme.AmoledMusicPlayer">' \
+  '        <activity' \
+  '            android:name=".MainActivity"' \
+  '            android:exported="true"' \
+  '            android:launchMode="singleTop"' \
+  '            android:theme="@style/Theme.AmoledMusicPlayer">' \
+  '            <intent-filter>' \
+  '                <action android:name="android.intent.action.MAIN" />' \
+  '                <category android:name="android.intent.category.LAUNCHER" />' \
+  '            </intent-filter>' \
+  '        </activity>' \
+  '        <service' \
+  '            android:name=".PlaybackService"' \
+  '            android:exported="true"' \
+  '            android:foregroundServiceType="mediaPlayback">' \
+  '            <intent-filter>' \
+  '                <action android:name="androidx.media3.session.MediaSessionService" />' \
+  '            </intent-filter>' \
+  '        </service>' \
+  '    </application>' \
+  '</manifest>' > app/src/main/AndroidManifest.xml
 
 cat << 'EOF' > "$PKG_DIR/Models.kt"
 package com.amoled.musicplayer
@@ -289,7 +309,6 @@ object StorageHelper {
     private val gson = Gson()
     private val audioExtensions = setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus")
 
-    // Fast in-memory caches so scrolling and re-opening are instantaneous
     private val artMemoryCache = object : LruCache<String, ImageBitmap>(80) {}
     private val missingArtSet = ConcurrentHashMap<String, Boolean>()
     private val vibrantColorCache = ConcurrentHashMap<String, Pair<Color, Color>>()
@@ -358,7 +377,6 @@ object StorageHelper {
             .apply()
     }
 
-    // 1. Instant cached library snapshot for zero-delay startup
     private fun getCacheFile(context: Context): File = File(context.filesDir, "songs_cache_v2.json")
 
     fun loadCachedSongsInstant(context: Context, folderUriString: String): List<Song> {
@@ -389,7 +407,6 @@ object StorageHelper {
         val songs: List<Song>
     )
 
-    // 2. Fast single-query ContentResolver folder scan + incremental metadata caching
     suspend fun syncSongsFromFolder(context: Context, folderUriString: String): List<Song> = withContext(Dispatchers.IO) {
         val treeUri = Uri.parse(folderUriString)
         val existingByUri = loadCachedSongsInstant(context, folderUriString).associateBy { it.uriString }
@@ -427,7 +444,6 @@ object StorageHelper {
                     val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
                     val uriStr = docUri.toString()
 
-                    // Reuse already-indexed metadata if the file hasn't been modified
                     val cached = existingByUri[uriStr]
                     if (cached != null && cached.dateModified == lastMod && cached.title.isNotBlank()) {
                         result.add(cached)
@@ -550,7 +566,6 @@ object StorageHelper {
             }
         }
 
-    // 3. Brighter Spotify-style vibrant album palette extraction
     suspend fun extractVibrantAlbumColors(context: Context, uriString: String): Pair<Color, Color> =
         withContext(Dispatchers.IO) {
             vibrantColorCache[uriString]?.let { return@withContext it }
@@ -584,7 +599,6 @@ object StorageHelper {
                     android.graphics.Color.RGBToHSV(r, g, b, hsv)
                     val sat = hsv[1]
                     val value = hsv[2]
-                    // Prefer rich, vivid colors that are bright enough to glow on AMOLED
                     if (value in 0.25f..0.95f) {
                         val score = sat * 1.4f + value * 0.6f
                         if (score > bestScore) {
@@ -607,7 +621,6 @@ object StorageHelper {
             val baseG = if (bestScore > 0.35f) bestG else avgG
             val baseB = if (bestScore > 0.35f) bestB else avgB
 
-            // Boost brightness & saturation for Spotify-like vivid gradient backdrop
             val hsvPrimary = FloatArray(3)
             android.graphics.Color.RGBToHSV(baseR, baseG, baseB, hsvPrimary)
             hsvPrimary[1] = (hsvPrimary[1] * 1.18f).coerceIn(0.35f, 0.92f)
@@ -969,6 +982,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -1032,7 +1047,6 @@ fun AmoledMusicPlayerApp() {
     val uiScope = rememberCoroutineScope()
 
     var folderUri by remember { mutableStateOf(StorageHelper.getSavedFolderUri(context)) }
-    // Load cached library synchronously on frame 1 so there is zero startup delay
     var allSongs by remember {
         mutableStateOf(
             folderUri?.let { StorageHelper.loadCachedSongsInstant(context, it) } ?: emptyList()
@@ -1047,10 +1061,10 @@ fun AmoledMusicPlayerApp() {
     var openedPlaylistId by remember { mutableStateOf<String?>(null) }
 
     var searchQuery by remember { mutableStateOf("") }
+    var isSearchVisible by remember { mutableStateOf(false) }
     var sortOption by remember { mutableStateOf(SortOption.TITLE_ASC) }
     var showSortMenu by remember { mutableStateOf(false) }
 
-    // Media3 Player Controller & Queue State
     var mediaController by remember { mutableStateOf<MediaController?>(null) }
     val playbackQueue = remember { mutableStateListOf<Song>() }
     var currentQueueIndex by remember { mutableIntStateOf(-1) }
@@ -1060,7 +1074,6 @@ fun AmoledMusicPlayerApp() {
     var shuffleEnabled by remember { mutableStateOf(false) }
     var repeatMode by remember { mutableIntStateOf(PlaybackRepeatMode.ALL) }
 
-    // Expanded Now Playing Sheet & Bottom Sheets
     var isPlayerExpanded by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
     var showDevicesSheet by remember { mutableStateOf(false) }
@@ -1086,7 +1099,6 @@ fun AmoledMusicPlayerApp() {
         }
     }
 
-    // Folder Picker Launcher
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri: Uri? ->
@@ -1104,7 +1116,6 @@ fun AmoledMusicPlayerApp() {
         }
     }
 
-    // Connect to background PlaybackService
     DisposableEffect(Unit) {
         val sessionToken = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val controllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
@@ -1259,7 +1270,6 @@ fun AmoledMusicPlayerApp() {
         }
     }
 
-    // Home Wi-Fi LAN Sync Manager (Compatible with Windows Desktop App)
     val lanSyncManager = remember {
         LanSyncManager(context) { incoming ->
             uiScope.launch {
@@ -1297,7 +1307,6 @@ fun AmoledMusicPlayerApp() {
         onDispose { lanSyncManager.stop() }
     }
 
-    // Silent background sync whenever folderUri changes
     LaunchedEffect(folderUri) {
         val uri = folderUri ?: return@LaunchedEffect
         val cached = StorageHelper.loadCachedSongsInstant(context, uri)
@@ -1310,7 +1319,6 @@ fun AmoledMusicPlayerApp() {
         isSyncingFolder = false
     }
 
-    // Position & Sleep Timer ticker
     LaunchedEffect(mediaController, sleepRemainingSec) {
         while (true) {
             mediaController?.let { ctrl ->
@@ -1331,7 +1339,6 @@ fun AmoledMusicPlayerApp() {
         }
     }
 
-    // Remote state polling + background library sync with Windows PC
     val activeRemoteDevice = lanSyncManager.activeTargetDevice
     val remotePlaybackState = lanSyncManager.remotePlaybackState
 
@@ -1494,7 +1501,6 @@ fun AmoledMusicPlayerApp() {
         totalDurationMs
     }
 
-    // Dynamic vibrant album colors shared by Expanded View & Minimized Bottom Bar
     var targetAlbumColors by remember { mutableStateOf(Pair(Color(0xFF1ED760), Color(0xFF134E29))) }
     LaunchedEffect(displaySong?.uriString) {
         val uri = displaySong?.uriString
@@ -1509,7 +1515,6 @@ fun AmoledMusicPlayerApp() {
 
     Box(modifier = Modifier.fillMaxSize().background(AmoledBlack)) {
         if (folderUri == null) {
-            // First-Launch Single-Folder Picker
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1592,6 +1597,20 @@ fun AmoledMusicPlayerApp() {
                             }
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = {
+                                    if (isSearchVisible) {
+                                        searchQuery = ""
+                                        isSearchVisible = false
+                                    } else {
+                                        isSearchVisible = true
+                                    }
+                                }) {
+                                    Icon(
+                                        imageVector = if (isSearchVisible) Icons.Default.Close else Icons.Default.Search,
+                                        contentDescription = "Search",
+                                        tint = if (isSearchVisible || searchQuery.isNotEmpty()) SpotifyGreen else TextPrimary
+                                    )
+                                }
                                 IconButton(onClick = { showDevicesSheet = true }) {
                                     val hasPeers = lanSyncManager.discoveredDevices.isNotEmpty() || activeRemoteDevice != null
                                     Icon(
@@ -1610,13 +1629,20 @@ fun AmoledMusicPlayerApp() {
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        // Rounded Pill Search Bar
-                        RoundedPillSearchBar(
-                            query = searchQuery,
-                            onQueryChange = { searchQuery = it }
-                        )
+                        // Collapsible Rounded Pill Search Bar (hidden until Search icon is tapped)
+                        AnimatedVisibility(visible = isSearchVisible) {
+                            Column {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                RoundedPillSearchBar(
+                                    query = searchQuery,
+                                    onQueryChange = { searchQuery = it },
+                                    onCloseSearch = {
+                                        searchQuery = ""
+                                        isSearchVisible = false
+                                    }
+                                )
+                            }
+                        }
                     }
                 },
                 bottomBar = {
@@ -1626,7 +1652,6 @@ fun AmoledMusicPlayerApp() {
                             .background(AmoledBlack)
                             .navigationBarsPadding()
                     ) {
-                        // Colorful Spotify-Style Minimized Playing Bar
                         if (displaySong != null) {
                             ColorfulMiniPlayerBar(
                                 song = displaySong,
@@ -1716,7 +1741,6 @@ fun AmoledMusicPlayerApp() {
                         .background(AmoledBlack)
                 ) {
                     if (selectedTab == 2 && openedPlaylistId == null) {
-                        // Playlists Overview
                         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -1819,7 +1843,6 @@ fun AmoledMusicPlayerApp() {
                                 }
                             }
 
-                            // Shuffle Play & Sort Header Row
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1997,7 +2020,6 @@ fun AmoledMusicPlayerApp() {
             }
         }
 
-        // Full-Screen Bright Vibrant Spotify-Style Expanded Now-Playing View with Scrollable Credits
         AnimatedVisibility(
             visible = isPlayerExpanded && displaySong != null,
             enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(320)) + fadeIn(tween(220)),
@@ -2087,7 +2109,6 @@ fun AmoledMusicPlayerApp() {
             }
         }
 
-        // Floating Action Confirmation Pill
         AnimatedVisibility(
             visible = toastMessage != null,
             enter = fadeIn(tween(150)),
@@ -2109,7 +2130,6 @@ fun AmoledMusicPlayerApp() {
         }
     }
 
-    // Queue Modal Bottom Sheet
     if (showQueueSheet) {
         ModalBottomSheet(
             onDismissRequest = { showQueueSheet = false },
@@ -2173,7 +2193,6 @@ fun AmoledMusicPlayerApp() {
         }
     }
 
-    // Connect to a Device Bottom Sheet
     if (showDevicesSheet) {
         ModalBottomSheet(
             onDismissRequest = { showDevicesSheet = false },
@@ -2264,7 +2283,6 @@ fun AmoledMusicPlayerApp() {
         }
     }
 
-    // Sleep Timer Dialog
     if (showSleepDialog) {
         AlertDialog(
             onDismissRequest = { showSleepDialog = false },
@@ -2306,7 +2324,6 @@ fun AmoledMusicPlayerApp() {
         )
     }
 
-    // Create Playlist Dialog
     if (showCreatePlaylistDialog) {
         var newName by remember { mutableStateOf("") }
         AlertDialog(
@@ -2338,7 +2355,6 @@ fun AmoledMusicPlayerApp() {
         )
     }
 
-    // Add Song to Playlist Dialog
     songForPlaylistDialog?.let { targetSong ->
         AlertDialog(
             onDismissRequest = { songForPlaylistDialog = null },
@@ -2379,9 +2395,15 @@ fun AmoledMusicPlayerApp() {
 @Composable
 fun RoundedPillSearchBar(
     query: String,
-    onQueryChange: (String) -> Unit
+    onQueryChange: (String) -> Unit,
+    onCloseSearch: () -> Unit
 ) {
+    val focusRequester = remember { FocusRequester() }
     var isFocused by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
 
     OutlinedTextField(
         value = query,
@@ -2405,14 +2427,15 @@ fun RoundedPillSearchBar(
             )
         },
         trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) {
-                    Icon(Icons.Default.Close, contentDescription = "Clear Search", tint = TextSecondary)
-                }
+            IconButton(onClick = {
+                if (query.isNotEmpty()) onQueryChange("") else onCloseSearch()
+            }) {
+                Icon(Icons.Default.Close, contentDescription = "Close Search", tint = TextSecondary)
             }
         },
         modifier = Modifier
             .fillMaxWidth()
+            .focusRequester(focusRequester)
             .onFocusChanged { isFocused = it.isFocused },
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = SearchPillBg,
@@ -2507,7 +2530,6 @@ fun ColorfulMiniPlayerBar(
                 }
             }
 
-            // Crisp progress bar along bottom edge of colorful mini-player
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2562,7 +2584,6 @@ fun ExpandedSpotifyPlayerScreen(
     val motionAlpha by animateFloatAsState(if (isPlaying) 1f else 0.45f, tween(500), label = "motionAlpha")
 
     Box(modifier = Modifier.fillMaxSize().background(AmoledBlack)) {
-        // Bright Spotify-style vibrant gradient backdrop fading to AMOLED black at bottom
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
@@ -2603,7 +2624,6 @@ fun ExpandedSpotifyPlayerScreen(
                 .verticalScroll(scrollState)
                 .padding(horizontal = 24.dp, vertical = 12.dp)
         ) {
-            // Top Bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2650,7 +2670,6 @@ fun ExpandedSpotifyPlayerScreen(
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            // Large Centered Album Artwork
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
@@ -2660,7 +2679,6 @@ fun ExpandedSpotifyPlayerScreen(
 
             Spacer(modifier = Modifier.height(28.dp))
 
-            // Auto-Scrolling Song Title & Artist Row + Heart Button
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -2696,7 +2714,6 @@ fun ExpandedSpotifyPlayerScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Thin Spotify Seek Bar
             val fraction = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
             AndroidSeekBar(progress = fraction) { newFrac ->
                 if (durationMs > 0L) {
@@ -2713,7 +2730,6 @@ fun ExpandedSpotifyPlayerScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Transport Controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2771,7 +2787,6 @@ fun ExpandedSpotifyPlayerScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Utility Row: Devices + Sleep Timer
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2804,7 +2819,6 @@ fun ExpandedSpotifyPlayerScreen(
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            // Scrollable Spotify-Style Song & Artist Credits Card
             Surface(
                 color = Color(0xFF161616),
                 shape = RoundedCornerShape(16.dp),
